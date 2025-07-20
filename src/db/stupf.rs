@@ -118,6 +118,14 @@ impl Stupf {
         })
     }
 
+    pub fn set_holiday(&self, year: i32, month: u32, day: u32) -> Result<(), i32> {
+        if year != self.meta.year {
+            println!("Holiday can only be set for current year.");
+            return Err(1);
+        }
+        self.db.set_vacation_for_date(&Date { month, day })
+    }
+
     fn get_now() -> (Date, Time) {
         let now = Local::now();
         (
