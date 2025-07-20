@@ -324,8 +324,21 @@ VALUES({}, {}, {}, {}, {}, {}, {}, {}, {});", meta.year, meta.new_vacation_day, 
     pub fn get_completed_sessions(&self) -> Result<Vec<Session>, i32> {
         let command = "SELECT month, day, h_start, m_start, s_start, h_end, m_end, s_end, complete FROM worked_hours WHERE complete = 1";
 
-        let mut statement = self.prepare(command)?;
+        let statement = self.prepare(command)?;
+        self.parse_statement_for_complete_sessions(statement)
+    }
 
+    pub fn get_completed_sessions_at_day(&self, date: &Date) -> Result<Vec<Session>, i32> {
+        let command = format!("SELECT month, day, h_start, m_start, s_start, h_end, m_end, s_end, complete FROM worked_hours WHERE complete = 1 AND month = {} AND day = {}", date.month, date.day);
+
+        let statement = self.prepare(&command)?;
+        self.parse_statement_for_complete_sessions(statement)
+    }
+
+    fn parse_statement_for_complete_sessions(
+        &self,
+        mut statement: Statement,
+    ) -> Result<Vec<Session>, i32> {
         let iter = statement.query_map([], |row| {
             Ok(Session {
                 date: Date {

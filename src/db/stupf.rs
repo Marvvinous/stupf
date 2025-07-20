@@ -158,7 +158,11 @@ impl Stupf {
     }
 
     pub fn get_worked_hours_today(&self) -> Result<Time, i32> {
-        let hours = self.db.get_completed_sessions()?;
+        let now = Local::now();
+        let hours = self.db.get_completed_sessions_at_day(&Date {
+            month: now.month(),
+            day: now.day(),
+        })?;
         let total = hours
             .iter()
             .filter(|s| s.date == self.today)
