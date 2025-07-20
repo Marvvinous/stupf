@@ -17,7 +17,7 @@ struct Args {
     aus: bool,
 
     /// Stupfing out at given time at the day [00:00:00]
-    #[arg(long)]
+    #[arg(long, default_value_t = String::new())]
     aus_at: String,
 
     /// Finish current session at end of the day

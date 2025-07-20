@@ -190,7 +190,7 @@ impl Stupf {
         let hours = worked - due;
         let sign = if worked < due { "-" } else { " " };
         Ok(format!(
-            " Worked hours by yesterday: {sign}{hours}\nWorked hours today:         {worked_today}"
+            "Worked hours by yesterday: {sign}{hours}\nWorked hours today:         {worked_today}"
         ))
     }
 }
