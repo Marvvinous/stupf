@@ -25,6 +25,14 @@ struct Args {
     #[arg(long, default_value_t = String::new())]
     vacation_set: String,
 
+    /// List all days for which vacation is set
+    #[arg(long, default_value_t = false)]
+    list_vacation: bool,
+
+    /// List all sessions, worked, today
+    #[arg(long, default_value_t = false)]
+    show: bool,
+
     /// Finish current session at end of the day
     #[arg(long, default_value_t = false)]
     finish: bool,
@@ -70,6 +78,12 @@ fn main() -> Result<(), i32> {
             println!("Day must be smaller than 31. Found: '{}'", day);
         }
         stupf.set_holiday(year, month, day)?;
+    } else if args.list_vacation {
+        let msg = stupf.list_vacation_days()?;
+        println!("{msg}");
+    } else if args.show {
+        let msg = stupf.list_worked_hours_today()?;
+        println!("{msg}");
     } else {
         println!("You need to either stupf ein or aus");
     }

@@ -400,6 +400,26 @@ WHERE
         Ok(iter.filter_map(|res| res.ok()).collect())
     }
 
+    pub fn get_vacation_days(&self) -> Result<Vec<Date>, i32> {
+        let command = "SELECT month, day FROM days WHERE is_vacation = 1";
+
+        let mut statement = self.prepare(command)?;
+
+        let iter = statement.query_map([], |row| {
+            Ok(Date {
+                month: row.get::<usize, u32>(0).unwrap(),
+                day: row.get::<usize, u32>(1).unwrap(),
+            })
+        });
+
+        if iter.is_err() {
+            println!("Error: could not query for incomplete hours");
+            return Err(1);
+        }
+        let iter = iter.unwrap();
+        Ok(iter.filter_map(|res| res.ok()).collect())
+    }
+
     pub fn create_meta_table(&self) -> Result<(), i32> {
         let command = "
 CREATE TABLE meta_data (

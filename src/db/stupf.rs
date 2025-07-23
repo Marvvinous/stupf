@@ -180,6 +180,33 @@ impl Stupf {
         Ok(total)
     }
 
+    pub fn list_worked_hours_today(&self) -> Result<String, i32> {
+        let now = Local::now();
+        let sessions = self.db.get_completed_sessions_at_day(&Date {
+            month: now.month(),
+            day: now.day(),
+        })?;
+
+        let mut msg = String::new();
+        for session in &sessions {
+            msg = format!("{}{}-{}\n", msg, self.meta.year, session);
+        }
+
+        let total: Time = sessions
+            .iter()
+            .filter(|s| s.date == self.today)
+            .map(|s| s.end.expect("Session::end must exist.") - s.start)
+            .sum();
+
+        let sessions = self.db.get_incomplete_sessions()?;
+        if sessions.len() == 1 {
+            msg = format!("{}{}-{}\n", msg, self.meta.year, sessions[0]);
+        }
+        msg = format!("{}Total time worked, today: {}", msg, total);
+
+        Ok(msg)
+    }
+
     pub fn get_due_hours(&self) -> Result<Time, i32> {
         let due_days = self.db.get_work_days()?;
         let n_due_days = due_days.iter().filter(|date| date < &&self.today).count() as u32;
@@ -200,5 +227,15 @@ impl Stupf {
         Ok(format!(
             "Worked hours by yesterday: {sign}{hours}\nWorked hours today:         {worked_today}"
         ))
+    }
+
+    pub fn list_vacation_days(&self) -> Result<String, i32> {
+        let vacation_days = self.db.get_vacation_days()?;
+        let mut msg = String::new();
+        for date in vacation_days {
+            msg = format!("{}{}-{}-{}\n", msg, self.meta.year, date.month, date.day);
+        }
+        msg = msg.trim().to_string();
+        Ok(msg)
     }
 }
