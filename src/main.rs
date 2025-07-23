@@ -1,6 +1,8 @@
 mod config;
 mod db;
+mod ui;
 
+use chrono::{Datelike, Local};
 use clap::Parser;
 use config::{create_cfg_and_data_path, read_config};
 use db::{ensure, stupf::Stupf};
@@ -12,6 +14,10 @@ struct Args {
     /// Start working
     #[arg(short, long, default_value_t = false)]
     ein: bool,
+
+    /// Stupfing ein at specific time today hh:mm:ss
+    #[arg(long, default_value_t = String::new())]
+    ein_at: String,
 
     /// Stop working
     #[arg(short, long, default_value_t = false)]
@@ -54,36 +60,41 @@ fn main() -> Result<(), i32> {
         stupf.ein()?;
         let msg = stupf.get_status_message()?;
         println!("{msg}");
+    } else if !args.ein_at.is_empty() {
+        match ui::parse_date_time(&args.ein_at)? {
+            (None, Some(time)) => stupf.ein_at_time(&time)?,
+            _ => {
+                println!("Please enter time in format [hh:mm:ss]",);
+                return Err(1);
+            }
+        }
     } else if args.aus {
         stupf.aus(None)?;
         let msg = stupf.get_status_message()?;
         println!("{msg}");
     } else if !args.vacation_set.is_empty() {
-        let re = Regex::new(r"([0-9]{4})-([0-9]{2})-([0-9]{2})").unwrap();
-
-        let (_, [year_str, month_str, day_str]) = re
-            .captures(&args.vacation_set)
-            .expect(&format!(
-                "String {} did not fit the regex capture. Please enter string in format YYYY-MM-DD",
-                args.vacation_set
-            ))
-            .extract();
-        let year: i32 = year_str.parse().expect("Programming error.");
-        let month: u32 = month_str.parse().expect("Programming error.");
-        let day: u32 = day_str.parse().expect("Programming error.");
-        if month > 12 {
-            println!("Month must be smaller than 12. Found: '{}'", month);
+        match ui::parse_date_time(&args.vacation_set)? {
+            (Some(date), None) => stupf.set_holiday(Local::now().year(), date.month, date.day)?,
+            _ => {
+                println!("Please enter date in format [YYYY-MM-dd]",);
+                return Err(1);
+            }
         }
-        if day > 31 {
-            println!("Day must be smaller than 31. Found: '{}'", day);
-        }
-        stupf.set_holiday(year, month, day)?;
     } else if args.list_vacation {
         let msg = stupf.list_vacation_days()?;
         println!("{msg}");
     } else if args.show {
         let msg = stupf.list_worked_hours_today()?;
         println!("{msg}");
+    } else if !args.aus_at.is_empty() {
+        match ui::parse_date_time(&args.aus_at)? {
+            (Some(date), Some(time)) => stupf.aus(Some((date, time)))?,
+            (None, Some(time)) => stupf.aus(Some((ui::get_now_date(), time)))?,
+            _ => {
+                println!("Please provide date and/or time. [YYYY-MM-ddThh:mm:ss|hh:mm:ss]");
+                return Err(1);
+            }
+        };
     } else {
         println!("You need to either stupf ein or aus");
     }
