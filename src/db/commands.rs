@@ -60,6 +60,10 @@ impl Time {
         }
     }
 
+    pub fn normalize(self) -> Time {
+        Time::new(self.to_seconds())
+    }
+
     pub fn to_seconds(&self) -> u32 {
         self.hours * 3600 + self.minutes * 60 + self.seconds
     }

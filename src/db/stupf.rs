@@ -215,7 +215,8 @@ impl Stupf {
             hours: self.meta.h_daily * n_due_days,
             minutes: self.meta.m_daily * n_due_days,
             seconds: self.meta.s_daily * n_due_days,
-        })
+        }
+        .normalize())
     }
 
     pub fn get_status_message(&self) -> Result<String, i32> {
