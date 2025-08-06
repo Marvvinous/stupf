@@ -171,11 +171,23 @@ impl Stupf {
             month: now.month(),
             day: now.day(),
         })?;
-        let total = hours
+        let running_hour = self.get_incomplete()?;
+        let mut total = hours
             .iter()
             .filter(|s| s.date == self.today)
             .map(|s| s.end.expect("Session::end must exist.") - s.start)
             .sum();
+
+        if let Some(running_hour) = running_hour {
+            let (date, time) = Stupf::get_now();
+            if date != running_hour.date {
+                println!(
+                    "Warning: Running hour is not from today. Worked duration will be ignored."
+                );
+            } else {
+                total = total + (running_hour.start - time);
+            }
+        }
 
         Ok(total)
     }
@@ -192,18 +204,10 @@ impl Stupf {
             msg = format!("{}{}-{}\n", msg, self.meta.year, session);
         }
 
-        let total: Time = sessions
-            .iter()
-            .filter(|s| s.date == self.today)
-            .map(|s| s.end.expect("Session::end must exist.") - s.start)
-            .sum();
-
         let sessions = self.db.get_incomplete_sessions()?;
         if sessions.len() == 1 {
             msg = format!("{}{}-{}\n", msg, self.meta.year, sessions[0]);
         }
-        msg = format!("{}Total time worked, today: {}", msg, total);
-
         Ok(msg)
     }
 

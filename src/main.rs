@@ -84,8 +84,10 @@ fn main() -> Result<(), i32> {
         let msg = stupf.list_vacation_days()?;
         println!("{msg}");
     } else if args.show {
-        let msg = stupf.list_worked_hours_today()?;
-        println!("{msg}");
+        let msg_worked_hours = stupf.list_worked_hours_today()?;
+        let msg_status = stupf.get_status_message()?;
+
+        println!("{msg_worked_hours}{msg_status}");
     } else if !args.aus_at.is_empty() {
         match ui::parse_date_time(&args.aus_at)? {
             (Some(date), Some(time)) => stupf.aus(Some((date, time)))?,
