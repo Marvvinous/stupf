@@ -118,12 +118,36 @@ impl Stupf {
         })
     }
 
+    pub fn set_vacation(&self, year: i32, month: u32, day: u32) -> Result<(), i32> {
+        if year != self.meta.year {
+            println!("Vacation can only be set for current year.");
+            return Err(1);
+        }
+        self.db.set_vacation_for_date(&Date { month, day })
+    }
+
     pub fn set_holiday(&self, year: i32, month: u32, day: u32) -> Result<(), i32> {
         if year != self.meta.year {
             println!("Holiday can only be set for current year.");
             return Err(1);
         }
-        self.db.set_vacation_for_date(&Date { month, day })
+        self.db.set_holiday_for_date(&Date { month, day })
+    }
+
+    pub fn rm_vacation(&self, year: i32, month: u32, day: u32) -> Result<(), i32> {
+        if year != self.meta.year {
+            println!("Vacation can only be set for current year.");
+            return Err(1);
+        }
+        self.db.rm_vacation_for_date(&Date { month, day })
+    }
+
+    pub fn rm_holiday(&self, year: i32, month: u32, day: u32) -> Result<(), i32> {
+        if year != self.meta.year {
+            println!("Holiday can only be set for current year.");
+            return Err(1);
+        }
+        self.db.rm_holiday_for_date(&Date { month, day })
     }
 
     fn get_now() -> (Date, Time) {
@@ -238,7 +262,23 @@ impl Stupf {
         let vacation_days = self.db.get_vacation_days()?;
         let mut msg = String::new();
         for date in vacation_days {
-            msg = format!("{}{}-{}-{}\n", msg, self.meta.year, date.month, date.day);
+            msg = format!(
+                "{}{}-{:02}-{:02}\n",
+                msg, self.meta.year, date.month, date.day
+            );
+        }
+        msg = msg.trim().to_string();
+        Ok(msg)
+    }
+
+    pub fn list_holidays(&self) -> Result<String, i32> {
+        let vacation_days = self.db.get_holidays()?;
+        let mut msg = String::new();
+        for date in vacation_days {
+            msg = format!(
+                "{}{}-{:02}-{:02}\n",
+                msg, self.meta.year, date.month, date.day
+            );
         }
         msg = msg.trim().to_string();
         Ok(msg)

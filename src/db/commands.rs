@@ -279,6 +279,48 @@ WHERE
         self.execute(&command)
     }
 
+    pub fn set_holiday_for_date(&self, date: &Date) -> Result<(), i32> {
+        let command = format!(
+            "
+UPDATE days
+SET is_holiday = 1
+WHERE
+    month = {} AND day = {}
+",
+            date.month, date.day
+        );
+
+        self.execute(&command)
+    }
+
+    pub fn rm_vacation_for_date(&self, date: &Date) -> Result<(), i32> {
+        let command = format!(
+            "
+UPDATE days
+SET is_vacation = 0
+WHERE
+    month = {} AND day = {}
+",
+            date.month, date.day
+        );
+
+        self.execute(&command)
+    }
+
+    pub fn rm_holiday_for_date(&self, date: &Date) -> Result<(), i32> {
+        let command = format!(
+            "
+UPDATE days
+SET is_holiday = 0
+WHERE
+    month = {} AND day = {}
+",
+            date.month, date.day
+        );
+
+        self.execute(&command)
+    }
+
     pub fn get_meta(&self) -> Result<Meta, i32> {
         let command = "SELECT year, new_vacation_this_year, h_daily, m_daily, s_daily, vacation_last_year, h_last_year, m_last_year, s_last_year FROM meta_data ";
         let mut statement = self.prepare(command)?;
@@ -406,6 +448,26 @@ WHERE
 
     pub fn get_vacation_days(&self) -> Result<Vec<Date>, i32> {
         let command = "SELECT month, day FROM days WHERE is_vacation = 1";
+
+        let mut statement = self.prepare(command)?;
+
+        let iter = statement.query_map([], |row| {
+            Ok(Date {
+                month: row.get::<usize, u32>(0).unwrap(),
+                day: row.get::<usize, u32>(1).unwrap(),
+            })
+        });
+
+        if iter.is_err() {
+            println!("Error: could not query for incomplete hours");
+            return Err(1);
+        }
+        let iter = iter.unwrap();
+        Ok(iter.filter_map(|res| res.ok()).collect())
+    }
+
+    pub fn get_holidays(&self) -> Result<Vec<Date>, i32> {
+        let command = "SELECT month, day FROM days WHERE is_holiday = 1";
 
         let mut statement = self.prepare(command)?;
 

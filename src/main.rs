@@ -31,9 +31,25 @@ struct Args {
     #[arg(long, default_value_t = String::new())]
     vacation_set: String,
 
+    /// Set day for which holiday is set in format YYYY-MM-DD
+    #[arg(long, default_value_t = String::new())]
+    holiday_set: String,
+
+    /// Removes vacation-flag for date in format YYYY-MM-DD
+    #[arg(long, default_value_t = String::new())]
+    rm_vacation: String,
+
+    /// Removes holiday-flag for date in format YYYY-MM-DD
+    #[arg(long, default_value_t = String::new())]
+    rm_holiday: String,
+
     /// List all days for which vacation is set
     #[arg(long, default_value_t = false)]
     list_vacation: bool,
+
+    /// List all days which are set as holidays
+    #[arg(long, default_value_t = false)]
+    list_holidays: bool,
 
     /// List all sessions, worked, today
     #[arg(long, default_value_t = false)]
@@ -74,7 +90,31 @@ fn main() -> Result<(), i32> {
         println!("{msg}");
     } else if !args.vacation_set.is_empty() {
         match ui::parse_date_time(&args.vacation_set)? {
+            (Some(date), None) => stupf.set_vacation(Local::now().year(), date.month, date.day)?,
+            _ => {
+                println!("Please enter date in format [YYYY-MM-dd]",);
+                return Err(1);
+            }
+        }
+    } else if !args.holiday_set.is_empty() {
+        match ui::parse_date_time(&args.holiday_set)? {
             (Some(date), None) => stupf.set_holiday(Local::now().year(), date.month, date.day)?,
+            _ => {
+                println!("Please enter date in format [YYYY-MM-dd]",);
+                return Err(1);
+            }
+        }
+    } else if !args.rm_vacation.is_empty() {
+        match ui::parse_date_time(&args.rm_vacation)? {
+            (Some(date), None) => stupf.rm_vacation(Local::now().year(), date.month, date.day)?,
+            _ => {
+                println!("Please enter date in format [YYYY-MM-dd]",);
+                return Err(1);
+            }
+        }
+    } else if !args.rm_holiday.is_empty() {
+        match ui::parse_date_time(&args.rm_holiday)? {
+            (Some(date), None) => stupf.rm_holiday(Local::now().year(), date.month, date.day)?,
             _ => {
                 println!("Please enter date in format [YYYY-MM-dd]",);
                 return Err(1);
@@ -82,6 +122,9 @@ fn main() -> Result<(), i32> {
         }
     } else if args.list_vacation {
         let msg = stupf.list_vacation_days()?;
+        println!("{msg}");
+    } else if args.list_holidays {
+        let msg = stupf.list_holidays()?;
         println!("{msg}");
     } else if args.show {
         let msg_worked_hours = stupf.list_worked_hours_today()?;
