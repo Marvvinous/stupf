@@ -6,7 +6,6 @@ use chrono::{Datelike, Local};
 use clap::Parser;
 use config::{create_cfg_and_data_path, read_config};
 use db::{ensure, stupf::Stupf};
-use regex::Regex;
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]

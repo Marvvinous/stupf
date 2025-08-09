@@ -67,12 +67,12 @@ pub fn create_cfg_and_data_path() -> Result<(), i32> {
         }
     }
 
-    let cfg_file = File::open(&cfg_path);
-    let cfg_file = BufReader::new(cfg_file.unwrap());
-    let mut n_lines = 0;
-    for _ in cfg_file.lines() {
-        n_lines += 1;
-    }
+    //    let cfg_file = File::open(&cfg_path);
+    //    let cfg_file = BufReader::new(cfg_file.unwrap());
+    //    let mut n_lines = 0;
+    //    for _ in cfg_file.lines() {
+    //        n_lines += 1;
+    //    }
     // println!("Config file found. Contains {} lines", n_lines);
 
     Ok(())

@@ -25,7 +25,7 @@ impl Stupf {
         self.ein_at_time(&time)
     }
 
-    pub fn ein_at_date(&self, date: Date) -> Result<(), i32> {
+    pub fn _ein_at_date(&self, date: Date) -> Result<(), i32> {
         let incomplete = self.get_incomplete()?;
         if incomplete.is_some() {
             println!("cannot stupf in. session already running");
@@ -104,7 +104,7 @@ impl Stupf {
         self.db.update_session(&end_time)
     }
 
-    pub fn finish(&self) -> Result<(), i32> {
+    pub fn _finish(&self) -> Result<(), i32> {
         let incomplete = self.get_incomplete()?;
         if incomplete.is_none() {
             println!("Cannot stupf out, because you are not stupfed in, yet");
