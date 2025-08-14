@@ -1,13 +1,13 @@
 use std::{fs::File, path::PathBuf};
 
-use chrono::{Datelike, Duration, Local, NaiveDate};
+use chrono::{Datelike, Days, Local, NaiveDate};
 use rusqlite::Connection;
 
 use crate::db::commands;
 
 pub fn db_exists(db_folder: &PathBuf) -> Result<commands::DB, i32> {
-    let now = Local::now();
-    let this_year = now.year();
+    let today = Local::now().date_naive();
+    let this_year = today.year();
     let last_year = this_year - 1;
 
     let mut this_year_db_path = db_folder.clone();
@@ -19,36 +19,30 @@ pub fn db_exists(db_folder: &PathBuf) -> Result<commands::DB, i32> {
     let last_year_exists = last_year_db_path.exists();
 
     Ok(if this_year_exists {
-        open_db(&this_year_db_path)?
+        open_db(&this_year_db_path, this_year)?
     } else {
         let db = create_db(&this_year_db_path, this_year)?;
 
         if last_year_exists {
-            fill_days(&db, this_year, 1, 1)?
+            fill_days(&db, &NaiveDate::from_ymd_opt(this_year, 1, 1).unwrap())?
         } else {
-            fill_days(&db, this_year, now.month(), now.day())?
+            fill_days(&db, &today)?
         }
 
         db
     })
 }
 
-fn fill_days(db: &commands::DB, year: i32, month: u32, day: u32) -> Result<(), i32> {
-    let mut date = NaiveDate::from_ymd_opt(year, month, day).expect("Programmer err creating date");
+fn fill_days(db: &commands::DB, start_date: &NaiveDate) -> Result<(), i32> {
+    let mut date = *start_date;
 
-    while date.year() == year {
+    while date.year() == start_date.year() {
         let weekday = date.weekday();
         let is_weekend = weekday.number_from_monday() > 5;
 
-        db.insert_day(
-            &commands::Date {
-                month: date.month(),
-                day: date.day(),
-            },
-            is_weekend,
-        )?;
+        db.insert_day(&date, is_weekend)?;
 
-        date = date + Duration::days(1);
+        date = date.checked_add_days(Days::new(1)).unwrap();
     }
 
     Ok(())
@@ -63,7 +57,7 @@ fn create_db(db_path: &PathBuf, this_year: i32) -> Result<commands::DB, i32> {
         }
     }
 
-    let db = open_db(&db_path)?;
+    let db = open_db(&db_path, this_year)?;
 
     db.create_meta_table()?;
     db.create_days_table()?;
@@ -86,7 +80,7 @@ fn create_db(db_path: &PathBuf, this_year: i32) -> Result<commands::DB, i32> {
     Ok(db)
 }
 
-fn open_db(db_path: &PathBuf) -> Result<commands::DB, i32> {
+fn open_db(db_path: &PathBuf, year: i32) -> Result<commands::DB, i32> {
     let connection = Connection::open(db_path);
     if connection.is_err() {
         println!("Database could not be opened, at '{:?}'", db_path);
@@ -94,5 +88,5 @@ fn open_db(db_path: &PathBuf) -> Result<commands::DB, i32> {
     }
     let connection = connection.unwrap();
 
-    Ok(commands::DB { connection })
+    Ok(commands::DB { year, connection })
 }

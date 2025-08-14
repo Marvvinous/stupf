@@ -1,181 +1,36 @@
+use crate::ui;
+
+use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
 use core::fmt;
-use std::{
-    iter::Sum,
-    ops::{Add, Sub},
-};
 
 use rusqlite::{Connection, Statement};
 
 pub struct DB {
-    pub connection: Connection,
-}
-
-#[derive(Copy, Clone, PartialEq, PartialOrd)]
-pub struct Date {
-    pub month: u32,
-    pub day: u32,
-}
-
-#[derive(Copy, Clone, PartialEq, PartialOrd)]
-pub struct FullDate {
     pub year: i32,
-    pub month: u32,
-    pub day: u32,
-}
-
-impl fmt::Display for FullDate {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day,)
-    }
-}
-
-impl Date {
-    pub fn to_full(&self, year: i32) -> FullDate {
-        FullDate {
-            year,
-            month: self.month,
-            day: self.day,
-        }
-    }
-}
-
-#[derive(Copy, Clone, PartialEq, PartialOrd)]
-pub struct Time {
-    pub hours: u32,
-    pub minutes: u32,
-    pub seconds: u32,
-}
-
-impl Time {
-    pub fn new(seconds: u32) -> Time {
-        let hours = seconds / 3600;
-        let seconds = seconds % 3600;
-        let minutes = seconds / 60;
-        let seconds = seconds % 60;
-
-        Time {
-            hours,
-            minutes,
-            seconds,
-        }
-    }
-
-    pub fn normalize(self) -> Time {
-        Time::new(self.to_seconds())
-    }
-
-    pub fn to_seconds(&self) -> u32 {
-        self.hours * 3600 + self.minutes * 60 + self.seconds
-    }
-}
-
-impl Sub for Time {
-    type Output = Time;
-
-    fn sub(self, other: Self) -> Self {
-        let self_seconds = self.to_seconds();
-        let other_seconds = other.to_seconds();
-
-        let diff = if self_seconds > other_seconds {
-            self_seconds - other_seconds
-        } else {
-            other_seconds - self_seconds
-        };
-
-        Time::new(diff)
-    }
-}
-
-impl Add for Time {
-    type Output = Time;
-
-    fn add(self, other: Self) -> Self {
-        let self_seconds = self.to_seconds();
-        let other_seconds = other.to_seconds();
-
-        let sum = self_seconds + other_seconds;
-
-        Time::new(sum)
-    }
-}
-
-impl<'a> Sum<&'a Self> for Time {
-    fn sum<I>(iter: I) -> Self
-    where
-        I: Iterator<Item = &'a Self>,
-    {
-        let time = iter.fold(
-            Self {
-                hours: 0,
-                minutes: 0,
-                seconds: 0,
-            },
-            |a, b| Self {
-                hours: a.hours + b.hours,
-                minutes: a.minutes + b.minutes,
-                seconds: a.seconds + b.seconds,
-            },
-        );
-
-        Time::new(time.to_seconds())
-    }
-}
-
-impl<'a> Sum<Self> for Time {
-    fn sum<I>(iter: I) -> Self
-    where
-        I: Iterator<Item = Self>,
-    {
-        let time = iter.fold(
-            Self {
-                hours: 0,
-                minutes: 0,
-                seconds: 0,
-            },
-            |a, b| Self {
-                hours: a.hours + b.hours,
-                minutes: a.minutes + b.minutes,
-                seconds: a.seconds + b.seconds,
-            },
-        );
-
-        Time::new(time.to_seconds())
-    }
-}
-
-impl fmt::Display for Time {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(
-            f,
-            "{:02}:{:02}:{:02}",
-            self.hours, self.minutes, self.seconds,
-        )
-    }
+    pub connection: Connection,
 }
 
 #[derive(Copy, Clone)]
 pub struct Session {
-    pub date: Date,
-    pub start: Time,
-    pub end: Option<Time>,
+    pub date: NaiveDate,
+    pub start: NaiveTime,
+    pub end: Option<NaiveTime>,
 }
 
 impl fmt::Display for Session {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        if self.end.is_some() {
-            let end = self.end.unwrap();
-            let diff: Time = end - self.start;
+        if let Some(end) = self.end {
+            let diff = end - self.start;
             write!(
                 f,
-                "{:02}-{:02} | start: {} | end: {} | duration: {}",
-                self.date.month, self.date.day, self.start, end, diff,
+                "{} | start: {} | end: {} | duration: {}",
+                self.date,
+                self.start,
+                end,
+                ui::display_time_delta(&diff),
             )
         } else {
-            write!(
-                f,
-                "{:02}-{:02} | start: {} | running...",
-                self.date.month, self.date.day, self.start,
-            )
+            write!(f, "{} | start: {} | running...", self.date, self.start,)
         }
     }
 }
@@ -221,43 +76,54 @@ impl DB {
         Ok(statement.unwrap())
     }
 
-    pub fn insert_day(&self, date: &Date, is_weekend: bool) -> Result<(), i32> {
+    pub fn insert_day(&self, date: &NaiveDate, is_weekend: bool) -> Result<(), i32> {
         let is_weekend = if is_weekend { 1 } else { 0 };
         let command = format!(
             "INSERT INTO days (month, day, is_weekend, is_holiday, is_vacation)
 VALUES({}, {}, {}, 0, 0);",
-            date.month, date.day, is_weekend
+            date.month(),
+            date.day(),
+            is_weekend
         );
 
         self.execute(&command)
     }
 
-    pub fn insert_session(&self, date: &Date, time: &Time) -> Result<(), i32> {
+    pub fn insert_session(&self, date: &NaiveDate, time: &NaiveTime) -> Result<(), i32> {
         let command = format!(
             "INSERT INTO worked_hours(month, day, h_start, m_start, s_start, complete)
 Values({}, {}, {}, {}, {}, 0)",
-            date.month, date.day, time.hours, time.minutes, time.seconds
+            date.month(),
+            date.day(),
+            time.hour(),
+            time.minute(),
+            time.second()
         );
         self.execute(&command)
     }
 
-    pub fn log_session(&self, date: &Date, start: &Time, end: &Time) -> Result<(), i32> {
+    pub fn log_session(
+        &self,
+        date: &NaiveDate,
+        start: &NaiveTime,
+        end: &NaiveTime,
+    ) -> Result<(), i32> {
         let command = format!(
             "INSERT INTO worked_hours(month, day, h_start, m_start, s_start, h_end, m_end, s_end, complete)
 Values({}, {}, {}, {}, {}, {}, {}, {}, 1)",
-            date.month,
-            date.day,
-            start.hours,
-            start.minutes,
-            start.seconds,
-            end.hours,
-            end.minutes,
-            end.seconds
+            date.month(),
+            date.day(),
+            start.hour(),
+            start.minute(),
+            start.second(),
+            end.hour(),
+            end.minute(),
+            end.second(),
         );
         self.execute(&command)
     }
 
-    pub fn update_session(&self, time: &Time) -> Result<(), i32> {
+    pub fn update_session(&self, time: &NaiveTime) -> Result<(), i32> {
         let command = format!(
             "
 UPDATE worked_hours
@@ -268,7 +134,9 @@ SET h_end = {},
 WHERE
     complete = 0
 ",
-            time.hours, time.minutes, time.seconds
+            time.hour(),
+            time.minute(),
+            time.second()
         );
 
         self.execute(&command)
@@ -281,7 +149,7 @@ VALUES({}, {}, {}, {}, {}, {}, {}, {}, {});", meta.year, meta.new_vacation_day, 
         self.execute(&command)
     }
 
-    pub fn set_vacation_for_date(&self, date: &Date) -> Result<(), i32> {
+    pub fn set_vacation_for_date(&self, date: &NaiveDate) -> Result<(), i32> {
         let command = format!(
             "
 UPDATE days
@@ -289,13 +157,14 @@ SET is_vacation = 1
 WHERE
     month = {} AND day = {}
 ",
-            date.month, date.day
+            date.month(),
+            date.day()
         );
 
         self.execute(&command)
     }
 
-    pub fn set_holiday_for_date(&self, date: &Date) -> Result<(), i32> {
+    pub fn set_holiday_for_date(&self, date: &NaiveDate) -> Result<(), i32> {
         let command = format!(
             "
 UPDATE days
@@ -303,13 +172,14 @@ SET is_holiday = 1
 WHERE
     month = {} AND day = {}
 ",
-            date.month, date.day
+            date.month(),
+            date.day()
         );
 
         self.execute(&command)
     }
 
-    pub fn rm_vacation_for_date(&self, date: &Date) -> Result<(), i32> {
+    pub fn rm_vacation_for_date(&self, date: &NaiveDate) -> Result<(), i32> {
         let command = format!(
             "
 UPDATE days
@@ -317,13 +187,14 @@ SET is_vacation = 0
 WHERE
     month = {} AND day = {}
 ",
-            date.month, date.day
+            date.month(),
+            date.day()
         );
 
         self.execute(&command)
     }
 
-    pub fn rm_holiday_for_date(&self, date: &Date) -> Result<(), i32> {
+    pub fn rm_holiday_for_date(&self, date: &NaiveDate) -> Result<(), i32> {
         let command = format!(
             "
 UPDATE days
@@ -331,7 +202,8 @@ SET is_holiday = 0
 WHERE
     month = {} AND day = {}
 ",
-            date.month, date.day
+            date.month(),
+            date.day()
         );
 
         self.execute(&command)
@@ -383,15 +255,15 @@ WHERE
         self.parse_statement_for_sessions(statement)
     }
 
-    pub fn get_completed_sessions_at_day(&self, date: &Date) -> Result<Vec<Session>, i32> {
-        let command = format!("SELECT month, day, h_start, m_start, s_start, h_end, m_end, s_end, complete FROM worked_hours WHERE complete = 1 AND month = {} AND day = {}", date.month, date.day);
+    pub fn get_completed_sessions_at_day(&self, date: &NaiveDate) -> Result<Vec<Session>, i32> {
+        let command = format!("SELECT month, day, h_start, m_start, s_start, h_end, m_end, s_end, complete FROM worked_hours WHERE complete = 1 AND month = {} AND day = {}", date.month(), date.day());
 
         let statement = self.prepare(&command)?;
         self.parse_statement_for_sessions(statement)
     }
 
-    pub fn get_sessions_at_day(&self, date: &Date) -> Result<Vec<Session>, i32> {
-        let command = format!("SELECT month, day, h_start, m_start, s_start, h_end, m_end, s_end, complete FROM worked_hours WHERE month = {} AND day = {}", date.month, date.day);
+    pub fn get_sessions_at_day(&self, date: &NaiveDate) -> Result<Vec<Session>, i32> {
+        let command = format!("SELECT month, day, h_start, m_start, s_start, h_end, m_end, s_end, complete FROM worked_hours WHERE month = {} AND day = {}", date.month(), date.day());
 
         let statement = self.prepare(&command)?;
         self.parse_statement_for_sessions(statement)
@@ -401,21 +273,27 @@ WHERE
         let iter = statement.query_map([], |row| {
             let is_complete = row.get::<usize, bool>(8).unwrap();
             Ok(Session {
-                date: Date {
-                    month: row.get::<usize, u32>(0).unwrap(),
-                    day: row.get::<usize, u32>(1).unwrap(),
-                },
-                start: Time {
-                    hours: row.get::<usize, u32>(2).unwrap(),
-                    minutes: row.get::<usize, u32>(3).unwrap(),
-                    seconds: row.get::<usize, u32>(4).unwrap(),
-                },
+                date: NaiveDate::from_ymd_opt(
+                    self.year,
+                    row.get::<usize, u32>(0).unwrap(),
+                    row.get::<usize, u32>(1).unwrap(),
+                )
+                .unwrap(),
+                start: NaiveTime::from_hms_opt(
+                    row.get::<usize, u32>(2).unwrap(),
+                    row.get::<usize, u32>(3).unwrap(),
+                    row.get::<usize, u32>(4).unwrap(),
+                )
+                .unwrap(),
                 end: if is_complete {
-                    Some(Time {
-                        hours: row.get::<usize, u32>(5).unwrap(),
-                        minutes: row.get::<usize, u32>(6).unwrap(),
-                        seconds: row.get::<usize, u32>(7).unwrap(),
-                    })
+                    Some(
+                        NaiveTime::from_hms_opt(
+                            row.get::<usize, u32>(5).unwrap(),
+                            row.get::<usize, u32>(6).unwrap(),
+                            row.get::<usize, u32>(7).unwrap(),
+                        )
+                        .unwrap(),
+                    )
                 } else {
                     None
                 },
@@ -430,33 +308,38 @@ WHERE
         Ok(iter.filter_map(|res| res.ok()).collect())
     }
 
-    pub fn get_work_days(&self) -> Result<Vec<Date>, i32> {
+    pub fn get_work_days(&self) -> Result<Vec<NaiveDate>, i32> {
         let command = "SELECT month, day FROM days WHERE is_weekend = 0 AND is_holiday = 0 AND is_vacation = 0";
 
         let statement = self.prepare(command)?;
         self.parse_statement_for_month_day(statement)
     }
 
-    pub fn get_vacation_days(&self) -> Result<Vec<Date>, i32> {
+    pub fn get_vacation_days(&self) -> Result<Vec<NaiveDate>, i32> {
         let command = "SELECT month, day FROM days WHERE is_vacation = 1";
 
         let statement = self.prepare(command)?;
         self.parse_statement_for_month_day(statement)
     }
 
-    pub fn get_holidays(&self) -> Result<Vec<Date>, i32> {
+    pub fn get_holidays(&self) -> Result<Vec<NaiveDate>, i32> {
         let command = "SELECT month, day FROM days WHERE is_holiday = 1";
 
         let statement = self.prepare(command)?;
         self.parse_statement_for_month_day(statement)
     }
 
-    fn parse_statement_for_month_day(&self, mut statement: Statement) -> Result<Vec<Date>, i32> {
+    fn parse_statement_for_month_day(
+        &self,
+        mut statement: Statement,
+    ) -> Result<Vec<NaiveDate>, i32> {
         let iter = statement.query_map([], |row| {
-            Ok(Date {
-                month: row.get::<usize, u32>(0).unwrap(),
-                day: row.get::<usize, u32>(1).unwrap(),
-            })
+            Ok(NaiveDate::from_ymd_opt(
+                self.year,
+                row.get::<usize, u32>(0).unwrap(),
+                row.get::<usize, u32>(1).unwrap(),
+            )
+            .unwrap())
         });
 
         if iter.is_err() {
@@ -469,7 +352,7 @@ WHERE
 
     pub fn remove(&self, session: &Session) -> Result<(), i32> {
         let command = format!("DELETE FROM worked_hours WHERE month = {} AND day = {} AND h_start = {} AND m_start = {} AND s_start = {}",
-            session.date.month, session.date.day, session.start.hours, session.start.minutes, session.start.seconds);
+            session.date.month(), session.date.day(), session.start.hour(), session.start.minute(), session.start.second());
 
         self.execute(&command)
     }

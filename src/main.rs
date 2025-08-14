@@ -2,7 +2,7 @@ mod config;
 mod db;
 mod ui;
 
-use chrono::{Datelike, Local};
+use chrono::Local;
 use clap::{Parser, Subcommand};
 use config::{create_cfg_and_data_path, read_config};
 use db::{ensure, stupf::Stupf};
@@ -25,7 +25,7 @@ enum Commands {
 
     /// Stop working
     Aus {
-        /// ...at specific (<optional> date) and time, separated by a T <YYYY-MM-DDThh:mm:ss | hh:mm:ss>
+        /// ...at specific (<optional> date) and time, separated by a T <YYYY-mm-ddThh:mm:ss | hh:mm:ss>
         #[arg(long)]
         at: Option<String>,
     },
@@ -37,11 +37,11 @@ enum Commands {
         #[arg(short, long)]
         list: bool,
 
-        /// Marks day as vacation <YYYY-MM-DD>
+        /// Marks day as vacation <YYYY-mm-dd>
         #[arg(short, long)]
         set: Option<String>,
 
-        /// Removes day as vacation <YYYY-MM-DD>
+        /// Removes day as vacation <YYYY-mm-dd>
         #[arg(long)]
         rm: Option<String>,
     },
@@ -53,7 +53,7 @@ enum Commands {
         #[arg(short, long)]
         list: bool,
 
-        /// Marks day as holiday <YYYY-MM-DD>
+        /// Marks day as holiday <YYYY-mm-dd>
         #[arg(short, long)]
         set: Option<String>,
 
@@ -65,14 +65,14 @@ enum Commands {
         #[arg(long)]
         set_for_region: Option<String>, // TODO
 
-        /// Removes holiday <YYYY-MM-DD>
+        /// Removes holiday <YYYY-mm-dd>
         #[arg(long)]
         rm: Option<String>,
     },
 
     /// Fully logs working priod for a specific Day
     Log {
-        // Date <YYYY-MM-DD> (default is today)
+        // Date <YYYY-mm-dd> (default is today)
         #[arg(short, long)]
         date: Option<String>,
 
@@ -87,7 +87,7 @@ enum Commands {
 
     /// Shows all working sessions and the sum of worked hours
     Show {
-        // Date <YYYY-MM-DD> (default is today)
+        // Date <YYYY-mm-dd> (default is today)
         #[arg(short, long)]
         date: Option<String>,
     },
@@ -97,7 +97,7 @@ enum Commands {
         /// Id to remove (run 'stupf --show' to list ids) <ID>
         id: usize,
 
-        // Date <YYYY-MM-DD> (default is today)
+        // Date <YYYY-mm-dd> (default is today)
         #[arg(short, long)]
         date: Option<String>,
     },
@@ -145,6 +145,8 @@ fn main() -> Result<(), i32> {
     let db = ensure::db_exists(&config.db_folder)?;
     let stupf = Stupf::new(db)?;
 
+    let now = Local::now();
+
     match &cli.command {
         Commands::Ein { at } => match at {
             None => {
@@ -152,13 +154,7 @@ fn main() -> Result<(), i32> {
                 let msg = stupf.get_status_message()?;
                 println!("{msg}");
             }
-            Some(date) => match ui::parse_date_time(&date)? {
-                (None, Some(time)) => stupf.ein_at_time(&time)?,
-                _ => {
-                    println!("Please enter time in format [hh:mm:ss]",);
-                    return Err(1);
-                }
-            },
+            Some(time) => stupf.ein_at_time(&ui::parse_time(&time)?)?,
         },
         Commands::Aus { at } => match at {
             None => {
@@ -168,9 +164,9 @@ fn main() -> Result<(), i32> {
             }
             Some(date_time) => match ui::parse_date_time(&date_time)? {
                 (Some(date), Some(time)) => stupf.aus(Some((date, time)))?,
-                (None, Some(time)) => stupf.aus(Some((ui::get_now_date(), time)))?,
+                (None, Some(time)) => stupf.aus(Some((now.date_naive(), time)))?,
                 _ => {
-                    println!("Please provide date and/or time. [YYYY-MM-DDThh:mm:ss|hh:mm:ss]");
+                    println!("Please provide date and/or time. [YYYY-mm-ddThh:mm:ss|hh:mm:ss]");
                     return Err(1);
                 }
             },
@@ -181,21 +177,17 @@ fn main() -> Result<(), i32> {
                 println!("{msg}");
             } else if let Some(date) = set {
                 match ui::parse_date_time(&date)? {
-                    (Some(date), None) => {
-                        stupf.set_vacation(Local::now().year(), date.month, date.day)?
-                    }
+                    (Some(date), None) => stupf.set_vacation(&date)?,
                     _ => {
-                        println!("Please enter date in format [YYYY-MM-dd]",);
+                        println!("Please enter date in format [YYYY-mm-dd]",);
                         return Err(1);
                     }
                 }
             } else if let Some(date) = rm {
                 match ui::parse_date_time(&date)? {
-                    (Some(date), None) => {
-                        stupf.rm_vacation(Local::now().year(), date.month, date.day)?
-                    }
+                    (Some(date), None) => stupf.rm_vacation(&date)?,
                     _ => {
-                        println!("Please enter date in format [YYYY-MM-dd]",);
+                        println!("Please enter date in format [YYYY-mm-dd]",);
                         return Err(1);
                     }
                 }
@@ -215,21 +207,17 @@ fn main() -> Result<(), i32> {
                 println!("{msg}");
             } else if let Some(date) = set {
                 match ui::parse_date_time(&date)? {
-                    (Some(date), None) => {
-                        stupf.set_holiday(Local::now().year(), date.month, date.day)?
-                    }
+                    (Some(date), None) => stupf.set_holiday(&date)?,
                     _ => {
-                        println!("Please enter date in format [YYYY-MM-dd]",);
+                        println!("Please enter date in format [YYYY-mm-dd]",);
                         return Err(1);
                     }
                 }
             } else if let Some(date) = rm {
                 match ui::parse_date_time(&date)? {
-                    (Some(date), None) => {
-                        stupf.rm_holiday(Local::now().year(), date.month, date.day)?
-                    }
+                    (Some(date), None) => stupf.rm_holiday(&date)?,
                     _ => {
-                        println!("Please enter date in format [YYYY-MM-dd]",);
+                        println!("Please enter date in format [YYYY-mm-dd]",);
                         return Err(1);
                     }
                 }
@@ -244,7 +232,7 @@ fn main() -> Result<(), i32> {
                     println!("{msg_worked_hours}");
                 }
                 _ => {
-                    println!("Please enter date in format [YYYY-MM-dd]",);
+                    println!("Please enter date in format [YYYY-mm-dd]",);
                     return Err(1);
                 }
             },
@@ -258,7 +246,7 @@ fn main() -> Result<(), i32> {
             Some(date) => match ui::parse_date_time(&date)? {
                 (Some(date), None) => stupf.remove(*id, Some(date))?,
                 _ => {
-                    println!("Please enter date in format [YYYY-MM-dd]",);
+                    println!("Please enter date in format [YYYY-mm-dd]",);
                     return Err(1);
                 }
             },
@@ -271,7 +259,7 @@ fn main() -> Result<(), i32> {
                 Some(date) => match ui::parse_date_time(date) {
                     Ok((Some(date), None)) => Some(date),
                     _ => {
-                        println!("Date '{}' could not be parsed. Please enter date in format [YYYY-MM-DD]", date);
+                        println!("Date '{}' could not be parsed. Please enter date in format [YYYY-mm-dd]", date);
                         return Err(1);
                     }
                 },

@@ -1,21 +1,18 @@
-use chrono::{Datelike, Local, Timelike};
+use crate::ui;
+use chrono::{Datelike, Duration, Local, NaiveDate, NaiveTime, TimeDelta};
 
-use super::commands::{Date, Meta, Session, Time, DB};
+use super::commands::{Meta, Session, DB};
 
 pub struct Stupf {
     db: DB,
     meta: Meta,
-    today: Date,
+    today: NaiveDate,
 }
 
 impl Stupf {
     pub fn new(db: DB) -> Result<Stupf, i32> {
         let meta = db.get_meta()?;
-        let now = Local::now();
-        let today = Date {
-            month: now.month(),
-            day: now.day(),
-        };
+        let today = Local::now().date_naive();
 
         Ok(Stupf { db, meta, today })
     }
@@ -25,7 +22,7 @@ impl Stupf {
         self.ein_at_time(&time)
     }
 
-    pub fn _ein_at_date(&self, date: Date) -> Result<(), i32> {
+    pub fn _ein_at_date(&self, date: &NaiveDate) -> Result<(), i32> {
         let incomplete = self.get_incomplete()?;
         if incomplete.is_some() {
             println!("cannot stupf in. session already running");
@@ -37,20 +34,11 @@ impl Stupf {
             return Err(1);
         }
 
-        self.db.insert_session(
-            &Date {
-                month: date.month,
-                day: date.day,
-            },
-            &Time {
-                hours: 0,
-                minutes: 0,
-                seconds: 0,
-            },
-        )
+        self.db
+            .insert_session(date, &NaiveTime::from_hms_opt(0, 0, 0).unwrap())
     }
 
-    pub fn ein_at_time(&self, time: &Time) -> Result<(), i32> {
+    pub fn ein_at_time(&self, time: &NaiveTime) -> Result<(), i32> {
         let incomplete = self.get_incomplete()?;
         if incomplete.is_some() {
             println!("cannot stupf in. session already running");
@@ -64,26 +52,25 @@ impl Stupf {
 
         let (date, _) = Stupf::get_now();
 
-        self.db.insert_session(
-            &Date {
-                month: date.month,
-                day: date.day,
-            },
-            time,
-        )
+        self.db.insert_session(&date, time)
     }
 
-    pub fn log(&self, date: Option<Date>, start: &Time, end: &Time) -> Result<(), i32> {
+    pub fn log(
+        &self,
+        date: Option<NaiveDate>,
+        start: &NaiveTime,
+        end: &NaiveTime,
+    ) -> Result<(), i32> {
         let date = if let Some(date) = date {
             date
         } else {
-            Stupf::get_now().0
+            Local::now().date_naive()
         };
 
         self.db.log_session(&date, start, end)
     }
 
-    pub fn aus(&self, at: Option<(Date, Time)>) -> Result<(), i32> {
+    pub fn aus(&self, at: Option<(NaiveDate, NaiveTime)>) -> Result<(), i32> {
         let incomplete = self.get_incomplete()?;
         if incomplete.is_none() {
             println!("Cannot stupf out, because you are not stupfed in, yet");
@@ -99,7 +86,7 @@ impl Stupf {
         if end_date != session.date {
             println!(
                 "Cannot stupf out at other date than session start. Session running for date '{}'",
-                session.date.to_full(self.meta.year)
+                session.date
             );
             return Err(1);
         }
@@ -114,51 +101,41 @@ impl Stupf {
         self.db.update_session(&end_time)
     }
 
-    pub fn set_vacation(&self, year: i32, month: u32, day: u32) -> Result<(), i32> {
-        if year != self.meta.year {
+    pub fn set_vacation(&self, date: &NaiveDate) -> Result<(), i32> {
+        if date.year() != self.meta.year {
             println!("Vacation can only be set for current year.");
             return Err(1);
         }
-        self.db.set_vacation_for_date(&Date { month, day })
+        self.db.set_vacation_for_date(date)
     }
 
-    pub fn set_holiday(&self, year: i32, month: u32, day: u32) -> Result<(), i32> {
-        if year != self.meta.year {
+    pub fn set_holiday(&self, date: &NaiveDate) -> Result<(), i32> {
+        if date.year() != self.meta.year {
             println!("Holiday can only be set for current year.");
             return Err(1);
         }
-        self.db.set_holiday_for_date(&Date { month, day })
+        self.db.set_holiday_for_date(date)
     }
 
-    pub fn rm_vacation(&self, year: i32, month: u32, day: u32) -> Result<(), i32> {
-        if year != self.meta.year {
+    pub fn rm_vacation(&self, date: &NaiveDate) -> Result<(), i32> {
+        if date.year() != self.meta.year {
             println!("Vacation can only be set for current year.");
             return Err(1);
         }
-        self.db.rm_vacation_for_date(&Date { month, day })
+        self.db.rm_vacation_for_date(date)
     }
 
-    pub fn rm_holiday(&self, year: i32, month: u32, day: u32) -> Result<(), i32> {
-        if year != self.meta.year {
+    pub fn rm_holiday(&self, date: &NaiveDate) -> Result<(), i32> {
+        if date.year() != self.meta.year {
             println!("Holiday can only be set for current year.");
             return Err(1);
         }
-        self.db.rm_holiday_for_date(&Date { month, day })
+        self.db.rm_holiday_for_date(date)
     }
 
-    fn get_now() -> (Date, Time) {
+    fn get_now() -> (NaiveDate, NaiveTime) {
         let now = Local::now();
-        (
-            Date {
-                month: now.month(),
-                day: now.day(),
-            },
-            Time {
-                hours: now.hour(),
-                minutes: now.minute(),
-                seconds: now.second(),
-            },
-        )
+        (now.date_naive(), now.time())
     }
 
     fn get_incomplete(&self) -> Result<Option<Session>, i32> {
@@ -174,7 +151,7 @@ impl Stupf {
         }
     }
 
-    pub fn get_worked_hours_excluding_today(&self) -> Result<Time, i32> {
+    pub fn get_worked_hours_excluding_today(&self) -> Result<TimeDelta, i32> {
         let hours = self.db.get_completed_sessions()?;
         let total = hours
             .iter()
@@ -185,14 +162,11 @@ impl Stupf {
         Ok(total)
     }
 
-    pub fn get_worked_hours_today(&self) -> Result<Time, i32> {
+    pub fn get_worked_hours_today(&self) -> Result<TimeDelta, i32> {
         let now = Local::now();
         let mut total = self
             .db
-            .get_completed_sessions_at_day(&Date {
-                month: now.month(),
-                day: now.day(),
-            })?
+            .get_completed_sessions_at_day(&now.date_naive())?
             .iter()
             .filter(|s| s.date == self.today)
             .map(|s| s.end.expect("Session::end must exist.") - s.start)
@@ -214,14 +188,10 @@ impl Stupf {
     }
 
     pub fn list_worked_hours_today(&self) -> Result<String, i32> {
-        let now = Local::now();
-        self.list_worked_hours(&Date {
-            month: now.month(),
-            day: now.day(),
-        })
+        self.list_worked_hours(&Local::now().date_naive())
     }
 
-    pub fn list_worked_hours(&self, date: &Date) -> Result<String, i32> {
+    pub fn list_worked_hours(&self, date: &NaiveDate) -> Result<String, i32> {
         let sessions = self.db.get_sessions_at_day(date)?;
 
         self.print_worked_hours(&sessions, None)
@@ -250,16 +220,13 @@ impl Stupf {
         Ok(msg)
     }
 
-    pub fn get_due_hours(&self) -> Result<Time, i32> {
+    pub fn get_due_hours(&self) -> Result<TimeDelta, i32> {
         let due_days = self.db.get_work_days()?;
         let n_due_days = due_days.iter().filter(|date| date < &&self.today).count() as u32;
 
-        Ok(Time {
-            hours: self.meta.h_daily * n_due_days,
-            minutes: self.meta.m_daily * n_due_days,
-            seconds: self.meta.s_daily * n_due_days,
-        }
-        .normalize())
+        Ok(Duration::hours((self.meta.h_daily * n_due_days) as i64)
+            + Duration::minutes((self.meta.m_daily * n_due_days) as i64)
+            + Duration::seconds((self.meta.s_daily * n_due_days) as i64))
     }
 
     pub fn get_status_message(&self) -> Result<String, i32> {
@@ -267,9 +234,10 @@ impl Stupf {
         let due = self.get_due_hours()?;
         let worked_today = self.get_worked_hours_today()?;
         let hours = worked - due;
-        let sign = if worked < due { "-" } else { " " };
         Ok(format!(
-            "Worked hours by yesterday: {sign}{hours}\nWorked hours today:         {worked_today}"
+            "Worked hours by yesterday: {}\nWorked hours today:        {}",
+            ui::display_time_delta(&hours),
+            ui::display_time_delta(&worked_today)
         ))
     }
 
@@ -277,10 +245,7 @@ impl Stupf {
         let vacation_days = self.db.get_vacation_days()?;
         let mut msg = String::new();
         for date in vacation_days {
-            msg = format!(
-                "{}{}-{:02}-{:02}\n",
-                msg, self.meta.year, date.month, date.day
-            );
+            msg = format!("{}{}\n", msg, date);
         }
         msg = msg.trim().to_string();
         Ok(msg)
@@ -290,24 +255,16 @@ impl Stupf {
         let vacation_days = self.db.get_holidays()?;
         let mut msg = String::new();
         for date in vacation_days {
-            msg = format!(
-                "{}{}-{:02}-{:02}\n",
-                msg, self.meta.year, date.month, date.day
-            );
+            msg = format!("{}{}\n", msg, date);
         }
         msg = msg.trim().to_string();
         Ok(msg)
     }
 
-    pub fn remove(&self, id: usize, date: Option<Date>) -> Result<(), i32> {
-        let now = Local::now();
-        let today = Date {
-            month: now.month(),
-            day: now.day(),
-        };
+    pub fn remove(&self, id: usize, date: Option<NaiveDate>) -> Result<(), i32> {
         let date = match date {
             Some(date) => date,
-            None => today,
+            None => Local::now().date_naive(),
         };
         let sessions = self.db.get_sessions_at_day(&date)?;
 
