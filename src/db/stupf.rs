@@ -73,6 +73,16 @@ impl Stupf {
         )
     }
 
+    pub fn log(&self, date: Option<Date>, start: &Time, end: &Time) -> Result<(), i32> {
+        let date = if let Some(date) = date {
+            date
+        } else {
+            Stupf::get_now().0
+        };
+
+        self.db.log_session(&date, start, end)
+    }
+
     pub fn aus(&self, at: Option<(Date, Time)>) -> Result<(), i32> {
         let incomplete = self.get_incomplete()?;
         if incomplete.is_none() {
@@ -102,20 +112,6 @@ impl Stupf {
         }
 
         self.db.update_session(&end_time)
-    }
-
-    pub fn _finish(&self) -> Result<(), i32> {
-        let incomplete = self.get_incomplete()?;
-        if incomplete.is_none() {
-            println!("Cannot stupf out, because you are not stupfed in, yet");
-            return Err(1);
-        }
-
-        self.db.update_session(&Time {
-            hours: 24,
-            minutes: 00,
-            seconds: 00,
-        })
     }
 
     pub fn set_vacation(&self, year: i32, month: u32, day: u32) -> Result<(), i32> {
@@ -178,7 +174,7 @@ impl Stupf {
         }
     }
 
-    pub fn get_worked_hours(&self) -> Result<Time, i32> {
+    pub fn get_worked_hours_excluding_today(&self) -> Result<Time, i32> {
         let hours = self.db.get_completed_sessions()?;
         let total = hours
             .iter()
@@ -191,17 +187,18 @@ impl Stupf {
 
     pub fn get_worked_hours_today(&self) -> Result<Time, i32> {
         let now = Local::now();
-        let hours = self.db.get_completed_sessions_at_day(&Date {
-            month: now.month(),
-            day: now.day(),
-        })?;
-        let running_hour = self.get_incomplete()?;
-        let mut total = hours
+        let mut total = self
+            .db
+            .get_completed_sessions_at_day(&Date {
+                month: now.month(),
+                day: now.day(),
+            })?
             .iter()
             .filter(|s| s.date == self.today)
             .map(|s| s.end.expect("Session::end must exist.") - s.start)
             .sum();
 
+        let running_hour = self.get_incomplete()?;
         if let Some(running_hour) = running_hour {
             let (date, time) = Stupf::get_now();
             if date != running_hour.date {
@@ -218,20 +215,38 @@ impl Stupf {
 
     pub fn list_worked_hours_today(&self) -> Result<String, i32> {
         let now = Local::now();
-        let sessions = self.db.get_completed_sessions_at_day(&Date {
+        self.list_worked_hours(&Date {
             month: now.month(),
             day: now.day(),
-        })?;
+        })
+    }
 
+    pub fn list_worked_hours(&self, date: &Date) -> Result<String, i32> {
+        let sessions = self.db.get_sessions_at_day(date)?;
+
+        self.print_worked_hours(&sessions, None)
+    }
+
+    fn print_worked_hours(
+        &self,
+        sessions: &Vec<Session>,
+        highlight_index: Option<usize>,
+    ) -> Result<String, i32> {
         let mut msg = String::new();
-        for session in &sessions {
-            msg = format!("{}{}-{}\n", msg, self.meta.year, session);
+
+        for (i, session) in sessions.iter().enumerate() {
+            let id_msg = format!("ID{{{:02}}} | ", i);
+            let mut new_msg = format!("{}{}-{}", id_msg, self.meta.year, session);
+
+            if let Some(target_index) = highlight_index {
+                if i == target_index {
+                    new_msg = highlight_reverse(&new_msg);
+                }
+            }
+
+            msg = format!("{}{}\n", msg, new_msg);
         }
 
-        let sessions = self.db.get_incomplete_sessions()?;
-        if sessions.len() == 1 {
-            msg = format!("{}{}-{}\n", msg, self.meta.year, sessions[0]);
-        }
         Ok(msg)
     }
 
@@ -248,7 +263,7 @@ impl Stupf {
     }
 
     pub fn get_status_message(&self) -> Result<String, i32> {
-        let worked = self.get_worked_hours()?;
+        let worked = self.get_worked_hours_excluding_today()?;
         let due = self.get_due_hours()?;
         let worked_today = self.get_worked_hours_today()?;
         let hours = worked - due;
@@ -283,4 +298,67 @@ impl Stupf {
         msg = msg.trim().to_string();
         Ok(msg)
     }
+
+    pub fn remove(&self, id: usize, date: Option<Date>) -> Result<(), i32> {
+        let now = Local::now();
+        let today = Date {
+            month: now.month(),
+            day: now.day(),
+        };
+        let date = match date {
+            Some(date) => date,
+            None => today,
+        };
+        let sessions = self.db.get_sessions_at_day(&date)?;
+
+        if id >= sessions.len() {
+            let msg = if sessions.len() > 0 {
+                format!("Maximum value is ID{{{:02}}}.", sessions.len() - 1)
+            } else {
+                "No sessions exist yet.".to_string()
+            };
+            println!("No session with ID{{{:02}}}. {}", id, msg);
+            return Err(1);
+        }
+
+        let msg = self.print_worked_hours(&sessions, Some(id))?;
+        print!("{msg}");
+        println!("Remove ID{{{:02}}}? [Y|n]", id);
+        let mut input = "".to_string();
+
+        match std::io::stdin().read_line(&mut input) {
+            Ok(_) => match input.as_str().trim() {
+                "Y" => self.db.remove(&sessions[id])?,
+                "n" => println!("Remove declined"),
+                _ => {
+                    println!("Invalid Argument.");
+                    return Err(1);
+                }
+            },
+            Err(_) => {
+                println!("Error during user Input");
+                return Err(1);
+            }
+        }
+
+        let sessions = self.db.get_sessions_at_day(&date)?;
+        let msg = self.print_worked_hours(&sessions, None)?;
+        print!("{msg}");
+
+        Ok(())
+    }
+
+    pub fn cancel(&self) -> Result<(), i32> {
+        let incomplete_sessions = self.db.get_incomplete_sessions()?;
+        if incomplete_sessions.len() == 0 {
+            println!("No running sessions.");
+            return Err(1);
+        }
+
+        self.db.cancel()
+    }
+}
+
+fn highlight_reverse(msg: &str) -> String {
+    format!("\x1b[7m{msg}\x1b[0m")
 }

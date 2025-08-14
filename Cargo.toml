@@ -2,6 +2,13 @@
 name = "stupf"
 version = "1.0.0"
 edition = "2021"
+description = "A tiny CLI tool to track working time, vacation, and holidays."
+license = "MIT"
+readme = "TODO"
+repository = "TODO"
+keywords = ["TODO"]
+categories = ["command-line-utilities"]
+publish = false
 
 [dependencies]
 chrono = "0.4.41"

@@ -241,6 +241,22 @@ Values({}, {}, {}, {}, {}, 0)",
         self.execute(&command)
     }
 
+    pub fn log_session(&self, date: &Date, start: &Time, end: &Time) -> Result<(), i32> {
+        let command = format!(
+            "INSERT INTO worked_hours(month, day, h_start, m_start, s_start, h_end, m_end, s_end, complete)
+Values({}, {}, {}, {}, {}, {}, {}, {}, 1)",
+            date.month,
+            date.day,
+            start.hours,
+            start.minutes,
+            start.seconds,
+            end.hours,
+            end.minutes,
+            end.seconds
+        );
+        self.execute(&command)
+    }
+
     pub fn update_session(&self, time: &Time) -> Result<(), i32> {
         let command = format!(
             "
@@ -354,52 +370,36 @@ WHERE
     }
 
     pub fn get_incomplete_sessions(&self) -> Result<Vec<Session>, i32> {
-        let command = "SELECT month, day, h_start, m_start, s_start, complete FROM worked_hours WHERE complete = 0";
+        let command = "SELECT month, day, h_start, m_start, s_start, h_end, m_end, s_end, complete FROM worked_hours WHERE complete = 0";
 
-        let mut statement = self.prepare(command)?;
-
-        let iter = statement.query_map([], |row| {
-            Ok(Session {
-                date: Date {
-                    month: row.get::<usize, u32>(0).unwrap(),
-                    day: row.get::<usize, u32>(1).unwrap(),
-                },
-                start: Time {
-                    hours: row.get::<usize, u32>(2).unwrap(),
-                    minutes: row.get::<usize, u32>(3).unwrap(),
-                    seconds: row.get::<usize, u32>(4).unwrap(),
-                },
-                end: None,
-            })
-        });
-
-        if iter.is_err() {
-            println!("Error: could not query for incomplete sessions");
-            return Err(1);
-        }
-        let iter = iter.unwrap();
-        Ok(iter.filter_map(|res| res.ok()).collect())
+        let statement = self.prepare(command)?;
+        self.parse_statement_for_sessions(statement)
     }
 
     pub fn get_completed_sessions(&self) -> Result<Vec<Session>, i32> {
         let command = "SELECT month, day, h_start, m_start, s_start, h_end, m_end, s_end, complete FROM worked_hours WHERE complete = 1";
 
         let statement = self.prepare(command)?;
-        self.parse_statement_for_complete_sessions(statement)
+        self.parse_statement_for_sessions(statement)
     }
 
     pub fn get_completed_sessions_at_day(&self, date: &Date) -> Result<Vec<Session>, i32> {
         let command = format!("SELECT month, day, h_start, m_start, s_start, h_end, m_end, s_end, complete FROM worked_hours WHERE complete = 1 AND month = {} AND day = {}", date.month, date.day);
 
         let statement = self.prepare(&command)?;
-        self.parse_statement_for_complete_sessions(statement)
+        self.parse_statement_for_sessions(statement)
     }
 
-    fn parse_statement_for_complete_sessions(
-        &self,
-        mut statement: Statement,
-    ) -> Result<Vec<Session>, i32> {
+    pub fn get_sessions_at_day(&self, date: &Date) -> Result<Vec<Session>, i32> {
+        let command = format!("SELECT month, day, h_start, m_start, s_start, h_end, m_end, s_end, complete FROM worked_hours WHERE month = {} AND day = {}", date.month, date.day);
+
+        let statement = self.prepare(&command)?;
+        self.parse_statement_for_sessions(statement)
+    }
+
+    fn parse_statement_for_sessions(&self, mut statement: Statement) -> Result<Vec<Session>, i32> {
         let iter = statement.query_map([], |row| {
+            let is_complete = row.get::<usize, bool>(8).unwrap();
             Ok(Session {
                 date: Date {
                     month: row.get::<usize, u32>(0).unwrap(),
@@ -410,11 +410,15 @@ WHERE
                     minutes: row.get::<usize, u32>(3).unwrap(),
                     seconds: row.get::<usize, u32>(4).unwrap(),
                 },
-                end: Some(Time {
-                    hours: row.get::<usize, u32>(5).unwrap(),
-                    minutes: row.get::<usize, u32>(6).unwrap(),
-                    seconds: row.get::<usize, u32>(7).unwrap(),
-                }),
+                end: if is_complete {
+                    Some(Time {
+                        hours: row.get::<usize, u32>(5).unwrap(),
+                        minutes: row.get::<usize, u32>(6).unwrap(),
+                        seconds: row.get::<usize, u32>(7).unwrap(),
+                    })
+                } else {
+                    None
+                },
             })
         });
 
@@ -429,28 +433,25 @@ WHERE
     pub fn get_work_days(&self) -> Result<Vec<Date>, i32> {
         let command = "SELECT month, day FROM days WHERE is_weekend = 0 AND is_holiday = 0 AND is_vacation = 0";
 
-        let mut statement = self.prepare(command)?;
-
-        let iter = statement.query_map([], |row| {
-            Ok(Date {
-                month: row.get::<usize, u32>(0).unwrap(),
-                day: row.get::<usize, u32>(1).unwrap(),
-            })
-        });
-
-        if iter.is_err() {
-            println!("Error: could not query for incomplete hours");
-            return Err(1);
-        }
-        let iter = iter.unwrap();
-        Ok(iter.filter_map(|res| res.ok()).collect())
+        let statement = self.prepare(command)?;
+        self.parse_statement_for_month_day(statement)
     }
 
     pub fn get_vacation_days(&self) -> Result<Vec<Date>, i32> {
         let command = "SELECT month, day FROM days WHERE is_vacation = 1";
 
-        let mut statement = self.prepare(command)?;
+        let statement = self.prepare(command)?;
+        self.parse_statement_for_month_day(statement)
+    }
 
+    pub fn get_holidays(&self) -> Result<Vec<Date>, i32> {
+        let command = "SELECT month, day FROM days WHERE is_holiday = 1";
+
+        let statement = self.prepare(command)?;
+        self.parse_statement_for_month_day(statement)
+    }
+
+    fn parse_statement_for_month_day(&self, mut statement: Statement) -> Result<Vec<Date>, i32> {
         let iter = statement.query_map([], |row| {
             Ok(Date {
                 month: row.get::<usize, u32>(0).unwrap(),
@@ -459,31 +460,24 @@ WHERE
         });
 
         if iter.is_err() {
-            println!("Error: could not query for incomplete hours");
+            println!("Error: could not query for days.");
             return Err(1);
         }
         let iter = iter.unwrap();
         Ok(iter.filter_map(|res| res.ok()).collect())
     }
 
-    pub fn get_holidays(&self) -> Result<Vec<Date>, i32> {
-        let command = "SELECT month, day FROM days WHERE is_holiday = 1";
+    pub fn remove(&self, session: &Session) -> Result<(), i32> {
+        let command = format!("DELETE FROM worked_hours WHERE month = {} AND day = {} AND h_start = {} AND m_start = {} AND s_start = {}",
+            session.date.month, session.date.day, session.start.hours, session.start.minutes, session.start.seconds);
 
-        let mut statement = self.prepare(command)?;
+        self.execute(&command)
+    }
 
-        let iter = statement.query_map([], |row| {
-            Ok(Date {
-                month: row.get::<usize, u32>(0).unwrap(),
-                day: row.get::<usize, u32>(1).unwrap(),
-            })
-        });
+    pub fn cancel(&self) -> Result<(), i32> {
+        let command = "DELETE FROM worked_hours WHERE complete = 0";
 
-        if iter.is_err() {
-            println!("Error: could not query for incomplete hours");
-            return Err(1);
-        }
-        let iter = iter.unwrap();
-        Ok(iter.filter_map(|res| res.ok()).collect())
+        self.execute(command)
     }
 
     pub fn create_meta_table(&self) -> Result<(), i32> {

@@ -3,145 +3,307 @@ mod db;
 mod ui;
 
 use chrono::{Datelike, Local};
-use clap::Parser;
+use clap::{Parser, Subcommand};
 use config::{create_cfg_and_data_path, read_config};
 use db::{ensure, stupf::Stupf};
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
-struct Args {
-    /// Start working
-    #[arg(short, long, default_value_t = false)]
-    ein: bool,
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
 
-    /// Stupfing ein at specific time today hh:mm:ss
-    #[arg(long, default_value_t = String::new())]
-    ein_at: String,
+#[derive(Subcommand, Debug)]
+enum Commands {
+    /// Start working
+    Ein {
+        /// ...at specific time <hh:mm:ss>
+        #[arg(long)]
+        at: Option<String>,
+    },
 
     /// Stop working
-    #[arg(short, long, default_value_t = false)]
-    aus: bool,
+    Aus {
+        /// ...at specific (<optional> date) and time, separated by a T <YYYY-MM-DDThh:mm:ss | hh:mm:ss>
+        #[arg(long)]
+        at: Option<String>,
+    },
 
-    /// Stupfing out at given time at the day [00:00:00]
-    #[arg(long, default_value_t = String::new())]
-    aus_at: String,
+    /// List or set vacation days
+    #[group(required = true, multiple = false)]
+    Vacation {
+        /// List days for which vacation is set
+        #[arg(short, long)]
+        list: bool,
 
-    /// Set day for which vacation is set in format YYYY-MM-DD
-    #[arg(long, default_value_t = String::new())]
-    vacation_set: String,
+        /// Marks day as vacation <YYYY-MM-DD>
+        #[arg(short, long)]
+        set: Option<String>,
 
-    /// Set day for which holiday is set in format YYYY-MM-DD
-    #[arg(long, default_value_t = String::new())]
-    holiday_set: String,
+        /// Removes day as vacation <YYYY-MM-DD>
+        #[arg(long)]
+        rm: Option<String>,
+    },
 
-    /// Removes vacation-flag for date in format YYYY-MM-DD
-    #[arg(long, default_value_t = String::new())]
-    rm_vacation: String,
+    /// List or set holidays
+    #[group(required = true, multiple = false)]
+    Holidays {
+        /// List days
+        #[arg(short, long)]
+        list: bool,
 
-    /// Removes holiday-flag for date in format YYYY-MM-DD
-    #[arg(long, default_value_t = String::new())]
-    rm_holiday: String,
+        /// Marks day as holiday <YYYY-MM-DD>
+        #[arg(short, long)]
+        set: Option<String>,
 
-    /// List all days for which vacation is set
-    #[arg(long, default_value_t = false)]
-    list_vacation: bool,
+        /// Lists regions with shortcut, for which holidays can be set automatically
+        #[arg(long)]
+        list_regions: bool, // TODO
 
-    /// List all days which are set as holidays
-    #[arg(long, default_value_t = false)]
-    list_holidays: bool,
+        /// Automatically sets holidays for specified region <REGION>
+        #[arg(long)]
+        set_for_region: Option<String>, // TODO
 
-    /// List all sessions, worked, today
-    #[arg(long, default_value_t = false)]
-    show: bool,
+        /// Removes holiday <YYYY-MM-DD>
+        #[arg(long)]
+        rm: Option<String>,
+    },
 
-    /// Finish current session at end of the day
-    #[arg(long, default_value_t = false)]
-    finish: bool,
+    /// Fully logs working priod for a specific Day
+    Log {
+        // Date <YYYY-MM-DD> (default is today)
+        #[arg(short, long)]
+        date: Option<String>,
+
+        /// Start <hh:mm:ss>
+        #[arg(short, long)]
+        start: String,
+
+        /// End <hh:mm:ss>
+        #[arg(short, long)]
+        end: String,
+    },
+
+    /// Shows all working sessions and the sum of worked hours
+    Show {
+        // Date <YYYY-MM-DD> (default is today)
+        #[arg(short, long)]
+        date: Option<String>,
+    },
+
+    /// Removes selected working period
+    Rm {
+        /// Id to remove (run 'stupf --show' to list ids) <ID>
+        id: usize,
+
+        // Date <YYYY-MM-DD> (default is today)
+        #[arg(short, long)]
+        date: Option<String>,
+    },
+
+    /// Cancels currently running stupf session
+    Cancel,
+
+    /// Subcommand to handle meta-informaiton about the data-base
+    Meta {
+        #[command(subcommand)]
+        commands: MetaCommands,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum MetaCommands {
+    /// Displays meta-informatino about the data-base
+    Show, // TODO
+
+    /// Enables the user to set some of the meta-information
+    Set {
+        /// Daily hours that need to be worked (if no vacation, weekend, or holiday)
+        #[arg(short, long)]
+        daily_hours: Option<String>, // TODO
+
+        /// Vacation days, that can be booked, this year
+        #[arg(short, long)]
+        new_vacation: Option<u32>, // TODO
+
+        /// Bonus hours, taken from last year
+        #[arg(short, long)]
+        bonus_hours: Option<String>, // TODO
+
+        /// Remaning vacation days, taken from last year
+        #[arg(short, long)]
+        last_year_vacation: Option<u32>, // TODO
+    },
 }
 
 fn main() -> Result<(), i32> {
-    let args = Args::parse();
+    let cli = Cli::parse();
 
     create_cfg_and_data_path()?;
     let config = read_config()?;
     let db = ensure::db_exists(&config.db_folder)?;
     let stupf = Stupf::new(db)?;
 
-    if args.ein && args.aus {
-        println!("You cannot stupf ein and aus at the same time");
-        return Err(1);
-    }
-    if args.ein {
-        stupf.ein()?;
-        let msg = stupf.get_status_message()?;
-        println!("{msg}");
-    } else if !args.ein_at.is_empty() {
-        match ui::parse_date_time(&args.ein_at)? {
-            (None, Some(time)) => stupf.ein_at_time(&time)?,
-            _ => {
-                println!("Please enter time in format [hh:mm:ss]",);
-                return Err(1);
+    match &cli.command {
+        Commands::Ein { at } => match at {
+            None => {
+                stupf.ein()?;
+                let msg = stupf.get_status_message()?;
+                println!("{msg}");
+            }
+            Some(date) => match ui::parse_date_time(&date)? {
+                (None, Some(time)) => stupf.ein_at_time(&time)?,
+                _ => {
+                    println!("Please enter time in format [hh:mm:ss]",);
+                    return Err(1);
+                }
+            },
+        },
+        Commands::Aus { at } => match at {
+            None => {
+                stupf.aus(None)?;
+                let msg = stupf.get_status_message()?;
+                println!("{msg}");
+            }
+            Some(date_time) => match ui::parse_date_time(&date_time)? {
+                (Some(date), Some(time)) => stupf.aus(Some((date, time)))?,
+                (None, Some(time)) => stupf.aus(Some((ui::get_now_date(), time)))?,
+                _ => {
+                    println!("Please provide date and/or time. [YYYY-MM-DDThh:mm:ss|hh:mm:ss]");
+                    return Err(1);
+                }
+            },
+        },
+        Commands::Vacation { list, set, rm } => {
+            if *list {
+                let msg = stupf.list_vacation_days()?;
+                println!("{msg}");
+            } else if let Some(date) = set {
+                match ui::parse_date_time(&date)? {
+                    (Some(date), None) => {
+                        stupf.set_vacation(Local::now().year(), date.month, date.day)?
+                    }
+                    _ => {
+                        println!("Please enter date in format [YYYY-MM-dd]",);
+                        return Err(1);
+                    }
+                }
+            } else if let Some(date) = rm {
+                match ui::parse_date_time(&date)? {
+                    (Some(date), None) => {
+                        stupf.rm_vacation(Local::now().year(), date.month, date.day)?
+                    }
+                    _ => {
+                        println!("Please enter date in format [YYYY-MM-dd]",);
+                        return Err(1);
+                    }
+                }
+            } else {
+                panic!("Progamming Error: Unreachable.")
             }
         }
-    } else if args.aus {
-        stupf.aus(None)?;
-        let msg = stupf.get_status_message()?;
-        println!("{msg}");
-    } else if !args.vacation_set.is_empty() {
-        match ui::parse_date_time(&args.vacation_set)? {
-            (Some(date), None) => stupf.set_vacation(Local::now().year(), date.month, date.day)?,
-            _ => {
-                println!("Please enter date in format [YYYY-MM-dd]",);
-                return Err(1);
+        Commands::Holidays {
+            list,
+            set,
+            list_regions: _,
+            set_for_region: _,
+            rm,
+        } => {
+            if *list {
+                let msg = stupf.list_holidays()?;
+                println!("{msg}");
+            } else if let Some(date) = set {
+                match ui::parse_date_time(&date)? {
+                    (Some(date), None) => {
+                        stupf.set_holiday(Local::now().year(), date.month, date.day)?
+                    }
+                    _ => {
+                        println!("Please enter date in format [YYYY-MM-dd]",);
+                        return Err(1);
+                    }
+                }
+            } else if let Some(date) = rm {
+                match ui::parse_date_time(&date)? {
+                    (Some(date), None) => {
+                        stupf.rm_holiday(Local::now().year(), date.month, date.day)?
+                    }
+                    _ => {
+                        println!("Please enter date in format [YYYY-MM-dd]",);
+                        return Err(1);
+                    }
+                }
+            } else {
+                panic!("Progamming Error: Unreachable.")
             }
         }
-    } else if !args.holiday_set.is_empty() {
-        match ui::parse_date_time(&args.holiday_set)? {
-            (Some(date), None) => stupf.set_holiday(Local::now().year(), date.month, date.day)?,
-            _ => {
-                println!("Please enter date in format [YYYY-MM-dd]",);
-                return Err(1);
+        Commands::Show { date } => match date {
+            Some(date) => match ui::parse_date_time(&date)? {
+                (Some(date), None) => {
+                    let msg_worked_hours = stupf.list_worked_hours(&date)?;
+                    println!("{msg_worked_hours}");
+                }
+                _ => {
+                    println!("Please enter date in format [YYYY-MM-dd]",);
+                    return Err(1);
+                }
+            },
+            None => {
+                let msg_worked_hours = stupf.list_worked_hours_today()?;
+                let msg_status = stupf.get_status_message()?;
+                println!("{msg_worked_hours}{msg_status}");
             }
-        }
-    } else if !args.rm_vacation.is_empty() {
-        match ui::parse_date_time(&args.rm_vacation)? {
-            (Some(date), None) => stupf.rm_vacation(Local::now().year(), date.month, date.day)?,
-            _ => {
-                println!("Please enter date in format [YYYY-MM-dd]",);
-                return Err(1);
+        },
+        Commands::Rm { id, date } => match date {
+            Some(date) => match ui::parse_date_time(&date)? {
+                (Some(date), None) => stupf.remove(*id, Some(date))?,
+                _ => {
+                    println!("Please enter date in format [YYYY-MM-dd]",);
+                    return Err(1);
+                }
+            },
+            None => {
+                stupf.remove(*id, None)?;
             }
-        }
-    } else if !args.rm_holiday.is_empty() {
-        match ui::parse_date_time(&args.rm_holiday)? {
-            (Some(date), None) => stupf.rm_holiday(Local::now().year(), date.month, date.day)?,
-            _ => {
-                println!("Please enter date in format [YYYY-MM-dd]",);
-                return Err(1);
-            }
-        }
-    } else if args.list_vacation {
-        let msg = stupf.list_vacation_days()?;
-        println!("{msg}");
-    } else if args.list_holidays {
-        let msg = stupf.list_holidays()?;
-        println!("{msg}");
-    } else if args.show {
-        let msg_worked_hours = stupf.list_worked_hours_today()?;
-        let msg_status = stupf.get_status_message()?;
+        },
+        Commands::Log { date, start, end } => {
+            let date = match date {
+                Some(date) => match ui::parse_date_time(date) {
+                    Ok((Some(date), None)) => Some(date),
+                    _ => {
+                        println!("Date '{}' could not be parsed. Please enter date in format [YYYY-MM-DD]", date);
+                        return Err(1);
+                    }
+                },
+                None => None,
+            };
 
-        println!("{msg_worked_hours}{msg_status}");
-    } else if !args.aus_at.is_empty() {
-        match ui::parse_date_time(&args.aus_at)? {
-            (Some(date), Some(time)) => stupf.aus(Some((date, time)))?,
-            (None, Some(time)) => stupf.aus(Some((ui::get_now_date(), time)))?,
-            _ => {
-                println!("Please provide date and/or time. [YYYY-MM-ddThh:mm:ss|hh:mm:ss]");
-                return Err(1);
-            }
-        };
-    } else {
-        println!("You need to either stupf ein or aus");
-    }
+            let start = match ui::parse_date_time(&start) {
+                Ok((None, Some(start))) => start,
+                _ => {
+                    println!("Start-time '{}' could not be parsed. Please enter time in format [hh-mm-ss]", start);
+                    return Err(1);
+                }
+            };
+
+            let end = match ui::parse_date_time(&end) {
+                Ok((None, Some(end))) => end,
+                _ => {
+                    println!(
+                        "End-time '{}' could not be parsed. Please enter time in format [hh-mm-ss]",
+                        end
+                    );
+                    return Err(1);
+                }
+            };
+            stupf.log(date, &start, &end)?
+        }
+        Commands::Cancel => stupf.cancel()?,
+        _ => {
+            println!("Command not supported, yet.");
+            return Err(1);
+        }
+    };
 
     Ok(())
 }
