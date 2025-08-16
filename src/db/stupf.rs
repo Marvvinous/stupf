@@ -248,10 +248,12 @@ impl Stupf {
     pub fn list_vacation_days(&self) -> Result<String, i32> {
         let vacation_days = self.db.get_vacation_days()?;
         let mut msg = String::new();
-        for date in vacation_days {
+        for date in &vacation_days {
             msg = format!("{}{}\n", msg, date);
         }
-        msg = msg.trim().to_string();
+        let remaining_vacation =
+            self.meta.vacation_last_year + self.meta.new_vacation_day - vacation_days.len() as i32;
+        msg = format!("{}Remaining vacation days: {}", msg, remaining_vacation);
         Ok(msg)
     }
 

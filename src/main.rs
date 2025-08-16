@@ -90,7 +90,7 @@ enum Commands {
         end: String,
     },
 
-    /// Shows all working sessions and the sum of worked hours
+    /// Shows todays working sessions, the sum of worked hours, and todays hours
     Show {
         /// Date (default is today)
         #[arg(short, long, value_name = "YYYY-mm-dd")]
