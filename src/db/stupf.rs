@@ -316,26 +316,25 @@ impl Stupf {
     }
 
     pub fn list_meta(&self) -> () {
-        let mut msg = "".to_string();
-        msg = format!("{}Year:                    {}\n", msg, self.meta.year);
-        msg = format!(
-            "{}Vacation from last year: {}\n",
-            msg, self.meta.vacation_last_year
-        );
-        msg = format!(
-            "{}Vacation from this year: {}\n",
-            msg, self.meta.new_vacation_day
-        );
-        msg = format!(
-            "{}Hours from last year:    {:02}:{:02}:{:02}\n",
-            msg, self.meta.h_last_year, self.meta.m_last_year, self.meta.s_last_year
-        );
-        msg = format!(
-            "{}Daily due hours:         {:02}:{:02}:{:02}\n",
-            msg, self.meta.h_daily, self.meta.m_daily, self.meta.s_daily
+        let msg = format!(
+            "\
+            Year:                          {}\n\
+            Vacation from last year:         {:2}\n\
+            Vacation from this year:         {:2}\n\
+            Hours from last year:    {:4}:{:02}:{:02}\n\
+            Daily due hours:         {:4}:{:02}:{:02}",
+            self.meta.year,
+            self.meta.vacation_last_year,
+            self.meta.new_vacation_day,
+            self.meta.h_last_year,
+            self.meta.m_last_year,
+            self.meta.s_last_year,
+            self.meta.h_daily,
+            self.meta.m_daily,
+            self.meta.s_daily,
         );
 
-        println!("{}", msg.trim());
+        println!("{msg}");
     }
 }
 
