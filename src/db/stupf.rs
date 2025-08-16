@@ -133,6 +133,10 @@ impl Stupf {
         self.db.rm_holiday_for_date(date)
     }
 
+    pub fn rm_all_holidays(&self) -> Result<(), i32> {
+        self.db.rm_all_holidays()
+    }
+
     fn get_now() -> (NaiveDate, NaiveTime) {
         let now = Local::now();
         (now.date_naive(), now.time())

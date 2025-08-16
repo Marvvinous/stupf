@@ -10,11 +10,11 @@ pub fn parse_date_time(input: &str) -> Result<(Option<NaiveDate>, Option<NaiveTi
     if let Some(re_match) = re_date_time.captures(input) {
         let (_, [date_str, time_str]) = re_match.extract();
 
-        Ok((Some(parse_date(date_str)?), Some(parse_time(time_str)?)))
+        Ok((Some(parse_date_iso(date_str)?), Some(parse_time(time_str)?)))
     } else if let Some(re_match) = re_date.captures(input) {
         let (_, [date_str]) = re_match.extract();
 
-        Ok((Some(parse_date(date_str)?), None))
+        Ok((Some(parse_date_iso(date_str)?), None))
     } else if let Some(re_match) = re_time.captures(input) {
         let (_, [time_str]) = re_match.extract();
 
@@ -24,8 +24,8 @@ pub fn parse_date_time(input: &str) -> Result<(Option<NaiveDate>, Option<NaiveTi
     }
 }
 
-pub fn parse_date(date_str: &str) -> Result<NaiveDate, i32> {
-    if let Ok(date) = NaiveDate::parse_from_str(date_str, "%Y-%m-%d") {
+fn parse_date_generic(date_str: &str, format: &str, error_msg: &str) -> Result<NaiveDate, i32> {
+    if let Ok(date) = NaiveDate::parse_from_str(date_str, format) {
         let now = Local::now();
         if date.year() as i32 > now.year() {
             println!(
@@ -37,11 +37,19 @@ pub fn parse_date(date_str: &str) -> Result<NaiveDate, i32> {
         Ok(date)
     } else {
         println!(
-            "Could not parse '{}' as date. Please enter string in format <YYYY-mm-dd>.",
-            date_str
+            "Could not parse '{}' as date. Please enter string in format <{}>.",
+            date_str, error_msg
         );
         Err(1)
     }
+}
+
+pub fn parse_date_iso(date_str: &str) -> Result<NaiveDate, i32> {
+    parse_date_generic(date_str, "%Y-%m-%d", "YYYY-mm-dd")
+}
+
+pub fn parse_date_german(date_str: &str) -> Result<NaiveDate, i32> {
+    parse_date_generic(date_str, "%d.%m.%Y", "dd.mm.YYYY")
 }
 
 pub fn parse_time(time_str: &str) -> Result<NaiveTime, i32> {

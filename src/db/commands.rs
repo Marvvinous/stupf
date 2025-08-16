@@ -209,6 +209,17 @@ WHERE
         self.execute(&command)
     }
 
+    pub fn rm_all_holidays(&self) -> Result<(), i32> {
+        let command = "
+UPDATE days
+SET is_holiday = 0
+WHERE
+    is_holiday = 1
+";
+
+        self.execute(&command)
+    }
+
     pub fn set_meta_new_vacation(&self, vacation: u32) -> Result<(), i32> {
         let command = format!(
             "

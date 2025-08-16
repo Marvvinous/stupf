@@ -1,5 +1,6 @@
 mod config;
 mod db;
+mod download;
 mod ui;
 
 use chrono::Local;
@@ -59,20 +60,24 @@ enum Commands {
 
         /// Lists regions with shortcut, for which holidays can be set automatically
         #[arg(long)]
-        list_regions: bool, // TODO
+        list_regions: bool,
 
         /// Automatically sets holidays for specified region
         #[arg(long, value_name = "REGION")]
-        set_for_region: Option<String>, // TODO
+        set_for_region: Option<String>,
 
         /// Removes holiday
         #[arg(long, value_name = "YYYY-mm-dd")]
         rm: Option<String>,
+
+        /// Removes all holidays
+        #[arg(long)]
+        rm_all: bool,
     },
 
     /// Fully logs working priod for a specific Day
     Log {
-        // Date (default is today)
+        /// Date (default is today)
         #[arg(short, long, value_name = "YYYY-mm-dd")]
         date: Option<String>,
 
@@ -87,7 +92,7 @@ enum Commands {
 
     /// Shows all working sessions and the sum of worked hours
     Show {
-        // Date (default is today)
+        /// Date (default is today)
         #[arg(short, long, value_name = "YYYY-mm-dd")]
         date: Option<String>,
     },
@@ -202,6 +207,7 @@ fn main() -> Result<(), i32> {
             list_regions,
             set_for_region,
             rm,
+            rm_all,
         } => {
             if *list {
                 let msg = stupf.list_holidays()?;
@@ -223,11 +229,15 @@ fn main() -> Result<(), i32> {
                     }
                 }
             } else if *list_regions {
-                println!("Command not supported, yet.");
-                return Err(1);
-            } else if let Some(_region) = set_for_region {
-                println!("Command not supported, yet.");
-                return Err(1);
+                download::list_states();
+            } else if let Some(region) = set_for_region {
+                let state = download::parse_state(region)?;
+                let holidays = download::get_holidays(&state)?;
+                for holiday in holidays {
+                    stupf.set_holiday(&holiday)?;
+                }
+            } else if *rm_all {
+                stupf.rm_all_holidays()?;
             } else {
                 panic!("Progamming Error: Unreachable.")
             }
