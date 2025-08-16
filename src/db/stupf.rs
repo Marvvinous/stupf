@@ -314,6 +314,29 @@ impl Stupf {
 
         self.db.cancel()
     }
+
+    pub fn list_meta(&self) -> () {
+        let mut msg = "".to_string();
+        msg = format!("{}Year:                    {}\n", msg, self.meta.year);
+        msg = format!(
+            "{}Vacation from last year: {}\n",
+            msg, self.meta.vacation_last_year
+        );
+        msg = format!(
+            "{}Vacation from this year: {}\n",
+            msg, self.meta.new_vacation_day
+        );
+        msg = format!(
+            "{}Hours from last year:    {:02}:{:02}:{:02}\n",
+            msg, self.meta.h_last_year, self.meta.m_last_year, self.meta.s_last_year
+        );
+        msg = format!(
+            "{}Daily due hours:         {:02}:{:02}:{:02}\n",
+            msg, self.meta.h_daily, self.meta.m_daily, self.meta.s_daily
+        );
+
+        println!("{}", msg.trim());
+    }
 }
 
 fn highlight_reverse(msg: &str) -> String {

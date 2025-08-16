@@ -18,14 +18,14 @@ struct Cli {
 enum Commands {
     /// Start working
     Ein {
-        /// ...at specific time <hh:mm:ss>
+        /// ...at specific time <HH:MM:SS>
         #[arg(long)]
         at: Option<String>,
     },
 
     /// Stop working
     Aus {
-        /// ...at specific (<optional> date) and time, separated by a T <YYYY-mm-ddThh:mm:ss | hh:mm:ss>
+        /// ...at specific (<optional> date) and time, separated by a T <YYYY-mm-ddTHH:MM:SS | HH:MM:SS>
         #[arg(long)]
         at: Option<String>,
     },
@@ -76,11 +76,11 @@ enum Commands {
         #[arg(short, long)]
         date: Option<String>,
 
-        /// Start <hh:mm:ss>
+        /// Start <HH:MM:SS>
         #[arg(short, long)]
         start: String,
 
-        /// End <hh:mm:ss>
+        /// End <HH:MM:SS>
         #[arg(short, long)]
         end: String,
     },
@@ -108,7 +108,7 @@ enum Commands {
     /// Subcommand to handle meta-informaiton about the data-base
     Meta {
         #[command(subcommand)]
-        commands: MetaCommands,
+        command: MetaCommands,
     },
 }
 
@@ -119,7 +119,7 @@ enum MetaCommands {
 
     /// Enables the user to set some of the meta-information
     Set {
-        /// Daily hours that need to be worked (if no vacation, weekend, or holiday)
+        /// Daily hours that need to be worked (if no vacation, weekend, or holiday) <HH:MM:SS>
         #[arg(short, long)]
         daily_hours: Option<String>, // TODO
 
@@ -166,7 +166,7 @@ fn main() -> Result<(), i32> {
                 (Some(date), Some(time)) => stupf.aus(Some((date, time)))?,
                 (None, Some(time)) => stupf.aus(Some((now.date_naive(), time)))?,
                 _ => {
-                    println!("Please provide date and/or time. [YYYY-mm-ddThh:mm:ss|hh:mm:ss]");
+                    println!("Please provide date and/or time. [YYYY-mm-ddTHH:MM:SS|HH:MM:SS]");
                     return Err(1);
                 }
             },
@@ -198,8 +198,8 @@ fn main() -> Result<(), i32> {
         Commands::Holidays {
             list,
             set,
-            list_regions: _,
-            set_for_region: _,
+            list_regions,
+            set_for_region,
             rm,
         } => {
             if *list {
@@ -221,6 +221,12 @@ fn main() -> Result<(), i32> {
                         return Err(1);
                     }
                 }
+            } else if *list_regions {
+                println!("Command not supported, yet.");
+                return Err(1);
+            } else if let Some(_region) = set_for_region {
+                println!("Command not supported, yet.");
+                return Err(1);
             } else {
                 panic!("Progamming Error: Unreachable.")
             }
@@ -269,7 +275,7 @@ fn main() -> Result<(), i32> {
             let start = match ui::parse_date_time(&start) {
                 Ok((None, Some(start))) => start,
                 _ => {
-                    println!("Start-time '{}' could not be parsed. Please enter time in format [hh-mm-ss]", start);
+                    println!("Start-time '{}' could not be parsed. Please enter time in format [HH-MM-SS]", start);
                     return Err(1);
                 }
             };
@@ -278,7 +284,7 @@ fn main() -> Result<(), i32> {
                 Ok((None, Some(end))) => end,
                 _ => {
                     println!(
-                        "End-time '{}' could not be parsed. Please enter time in format [hh-mm-ss]",
+                        "End-time '{}' could not be parsed. Please enter time in format [HH-MM-SS]",
                         end
                     );
                     return Err(1);
@@ -287,10 +293,15 @@ fn main() -> Result<(), i32> {
             stupf.log(date, &start, &end)?
         }
         Commands::Cancel => stupf.cancel()?,
-        _ => {
-            println!("Command not supported, yet.");
-            return Err(1);
-        }
+        Commands::Meta { command } => match command {
+            MetaCommands::Show => stupf.list_meta(),
+            MetaCommands::Set {
+                daily_hours: _,
+                new_vacation: _,
+                bonus_hours: _,
+                last_year_vacation: _,
+            } => println!("set"),
+        },
     };
 
     Ok(())
