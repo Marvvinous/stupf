@@ -315,7 +315,7 @@ impl Stupf {
         self.db.cancel()
     }
 
-    pub fn list_meta(&self) -> () {
+    pub fn meta_list(&self) -> () {
         let msg = format!(
             "\
             Year:                          {}\n\
@@ -335,6 +335,22 @@ impl Stupf {
         );
 
         println!("{msg}");
+    }
+
+    pub fn meta_set_daily_hours(&self, h: u32, m: u32, s: u32) -> Result<(), i32> {
+        self.db.set_meta_daily_hours(h, m, s)
+    }
+
+    pub fn meta_set_bonus_hours(&self, h: u32, m: u32, s: u32) -> Result<(), i32> {
+        self.db.set_meta_bonus_hours(h, m, s)
+    }
+
+    pub fn meta_set_new_vacation(&self, vacation: u32) -> Result<(), i32> {
+        self.db.set_meta_new_vacation(vacation)
+    }
+
+    pub fn meta_set_vacation_last_year(&self, vacation: i32) -> Result<(), i32> {
+        self.db.set_meta_vacation_last_year(vacation)
     }
 }
 

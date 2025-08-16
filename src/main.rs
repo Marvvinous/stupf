@@ -18,15 +18,15 @@ struct Cli {
 enum Commands {
     /// Start working
     Ein {
-        /// ...at specific time <HH:MM:SS>
-        #[arg(long)]
+        /// ...at specific time
+        #[arg(long, value_name = "HH:MM:SS")]
         at: Option<String>,
     },
 
     /// Stop working
     Aus {
-        /// ...at specific (<optional> date) and time, separated by a T <YYYY-mm-ddTHH:MM:SS | HH:MM:SS>
-        #[arg(long)]
+        /// ...at specific (<optional> date) and time, separated by a T
+        #[arg(long, value_name = "YYYY-mm-ddTHH:MM:SS | HH:MM:SS")]
         at: Option<String>,
     },
 
@@ -37,12 +37,12 @@ enum Commands {
         #[arg(short, long)]
         list: bool,
 
-        /// Marks day as vacation <YYYY-mm-dd>
-        #[arg(short, long)]
+        /// Marks day as vacation
+        #[arg(short, long, value_name = "YYYY-mm-dd")]
         set: Option<String>,
 
-        /// Removes day as vacation <YYYY-mm-dd>
-        #[arg(long)]
+        /// Removes day as vacation
+        #[arg(long, value_name = "YYYY-mm-dd")]
         rm: Option<String>,
     },
 
@@ -53,42 +53,42 @@ enum Commands {
         #[arg(short, long)]
         list: bool,
 
-        /// Marks day as holiday <YYYY-mm-dd>
-        #[arg(short, long)]
+        /// Marks day as holiday
+        #[arg(short, long, value_name = "YYYY-mm-dd")]
         set: Option<String>,
 
         /// Lists regions with shortcut, for which holidays can be set automatically
         #[arg(long)]
         list_regions: bool, // TODO
 
-        /// Automatically sets holidays for specified region <REGION>
-        #[arg(long)]
+        /// Automatically sets holidays for specified region
+        #[arg(long, value_name = "REGION")]
         set_for_region: Option<String>, // TODO
 
-        /// Removes holiday <YYYY-mm-dd>
-        #[arg(long)]
+        /// Removes holiday
+        #[arg(long, value_name = "YYYY-mm-dd")]
         rm: Option<String>,
     },
 
     /// Fully logs working priod for a specific Day
     Log {
-        // Date <YYYY-mm-dd> (default is today)
-        #[arg(short, long)]
+        // Date (default is today)
+        #[arg(short, long, value_name = "YYYY-mm-dd")]
         date: Option<String>,
 
-        /// Start <HH:MM:SS>
-        #[arg(short, long)]
+        /// Start time
+        #[arg(short, long, value_name = "HH:MM:SS")]
         start: String,
 
-        /// End <HH:MM:SS>
-        #[arg(short, long)]
+        /// End time
+        #[arg(short, long, value_name = "HH:MM:SS")]
         end: String,
     },
 
     /// Shows all working sessions and the sum of worked hours
     Show {
-        // Date <YYYY-mm-dd> (default is today)
-        #[arg(short, long)]
+        // Date (default is today)
+        #[arg(short, long, value_name = "YYYY-mm-dd")]
         date: Option<String>,
     },
 
@@ -97,8 +97,8 @@ enum Commands {
         /// Id to remove (run 'stupf --show' to list ids) <ID>
         id: usize,
 
-        // Date <YYYY-mm-dd> (default is today)
-        #[arg(short, long)]
+        /// Date (default is today)
+        #[arg(short, long, value_name = "YYYY-mm-dd")]
         date: Option<String>,
     },
 
@@ -115,25 +115,26 @@ enum Commands {
 #[derive(Subcommand, Debug)]
 enum MetaCommands {
     /// Displays meta-informatino about the data-base
-    Show, // TODO
+    Show,
 
     /// Enables the user to set some of the meta-information
+    #[group(required = true, multiple = false)]
     Set {
-        /// Daily hours that need to be worked (if no vacation, weekend, or holiday) <HH:MM:SS>
-        #[arg(short, long)]
-        daily_hours: Option<String>, // TODO
+        /// Daily hours that need to be worked (if no vacation, weekend, or holiday)
+        #[arg(long, value_name = "H+:MM:SS")]
+        daily_hours: Option<String>,
 
         /// Vacation days, that can be booked, this year
-        #[arg(short, long)]
-        new_vacation: Option<u32>, // TODO
+        #[arg(long, value_name = "INTEGER")]
+        new_vacation: Option<u32>,
 
         /// Bonus hours, taken from last year
-        #[arg(short, long)]
-        bonus_hours: Option<String>, // TODO
+        #[arg(long, value_name = "H+:MM:SS")]
+        bonus_hours: Option<String>,
 
         /// Remaning vacation days, taken from last year
-        #[arg(short, long)]
-        last_year_vacation: Option<u32>, // TODO
+        #[arg(long, value_name = "INTEGER")]
+        last_year_vacation: Option<i32>,
     },
 }
 
@@ -294,13 +295,28 @@ fn main() -> Result<(), i32> {
         }
         Commands::Cancel => stupf.cancel()?,
         Commands::Meta { command } => match command {
-            MetaCommands::Show => stupf.list_meta(),
+            MetaCommands::Show => stupf.meta_list(),
             MetaCommands::Set {
-                daily_hours: _,
-                new_vacation: _,
-                bonus_hours: _,
-                last_year_vacation: _,
-            } => println!("set"),
+                daily_hours,
+                new_vacation,
+                bonus_hours,
+                last_year_vacation,
+            } => {
+                if let Some(daily_hours) = daily_hours {
+                    let (h, m, s) = ui::parse_hours(daily_hours)?;
+                    stupf.meta_set_daily_hours(h, m, s)?;
+                }
+                if let Some(new_vacation) = new_vacation {
+                    stupf.meta_set_new_vacation(*new_vacation)?;
+                }
+                if let Some(bonus_hours) = bonus_hours {
+                    let (h, m, s) = ui::parse_hours(bonus_hours)?;
+                    stupf.meta_set_bonus_hours(h, m, s)?;
+                }
+                if let Some(last_year_vacation) = last_year_vacation {
+                    stupf.meta_set_vacation_last_year(*last_year_vacation)?;
+                }
+            }
         },
     };
 

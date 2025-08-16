@@ -209,6 +209,66 @@ WHERE
         self.execute(&command)
     }
 
+    pub fn set_meta_new_vacation(&self, vacation: u32) -> Result<(), i32> {
+        let command = format!(
+            "
+UPDATE meta_data
+SET new_vacation_this_year = {}
+WHERE
+    year = {}
+",
+            vacation, self.year
+        );
+
+        self.execute(&command)
+    }
+
+    pub fn set_meta_vacation_last_year(&self, vacation: i32) -> Result<(), i32> {
+        let command = format!(
+            "
+UPDATE meta_data
+SET vacation_last_year = {}
+WHERE
+    year = {}
+",
+            vacation, self.year
+        );
+
+        self.execute(&command)
+    }
+
+    pub fn set_meta_daily_hours(&self, h: u32, m: u32, s: u32) -> Result<(), i32> {
+        let command = format!(
+            "
+UPDATE meta_data
+SET h_daily = {},
+    m_daily = {},
+    s_daily = {}
+WHERE
+    year = {}
+",
+            h, m, s, self.year
+        );
+
+        self.execute(&command)
+    }
+
+    pub fn set_meta_bonus_hours(&self, h: u32, m: u32, s: u32) -> Result<(), i32> {
+        let command = format!(
+            "
+UPDATE meta_data
+SET h_last_year = {},
+    m_last_year = {},
+    s_last_year = {}
+WHERE
+    year = {}
+",
+            h, m, s, self.year
+        );
+
+        self.execute(&command)
+    }
+
     pub fn get_meta(&self) -> Result<Meta, i32> {
         let command = "SELECT year, new_vacation_this_year, h_daily, m_daily, s_daily, vacation_last_year, h_last_year, m_last_year, s_last_year FROM meta_data ";
         let mut statement = self.prepare(command)?;

@@ -56,6 +56,25 @@ pub fn parse_time(time_str: &str) -> Result<NaiveTime, i32> {
     }
 }
 
+pub fn parse_hours(input: &str) -> Result<(u32, u32, u32), i32> {
+    let re_hours = Regex::new(r"([0-9]+):([0-9]{2}):([0-9]{2})").unwrap();
+
+    if let Some(re_match) = re_hours.captures(input) {
+        let (_, [h_str, m_str, s_str]) = re_match.extract();
+        Ok((
+            h_str.parse().unwrap(),
+            m_str.parse().unwrap(),
+            s_str.parse().unwrap(),
+        ))
+    } else {
+        println!(
+            "Could parse '{}' to hours. Please enter string in format <H+:MM:SS>.",
+            input
+        );
+        Err(1)
+    }
+}
+
 pub fn display_time_delta(time_delta: &TimeDelta) -> String {
     let sign = if time_delta.num_seconds() < 0 {
         "-"
