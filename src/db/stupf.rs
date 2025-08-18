@@ -26,11 +26,7 @@ impl Stupf {
         let incomplete = self.get_incomplete()?;
         if incomplete.is_some() {
             println!("cannot stupf in. session already running");
-            println!(
-                "current session: {}-{}",
-                self.meta.year,
-                incomplete.unwrap()
-            );
+            println!("current session: {}", incomplete.unwrap());
             return Err(1);
         }
 
@@ -42,11 +38,7 @@ impl Stupf {
         let incomplete = self.get_incomplete()?;
         if incomplete.is_some() {
             println!("cannot stupf in. session already running");
-            println!(
-                "current session: {}-{}",
-                self.meta.year,
-                incomplete.unwrap()
-            );
+            println!("current session: {}", incomplete.unwrap());
             return Err(1);
         }
 
@@ -184,7 +176,7 @@ impl Stupf {
                     "Warning: Running hour is not from today. Worked duration will be ignored."
                 );
             } else {
-                total = total + (running_hour.start - time);
+                total += time - running_hour.start;
             }
         }
 
@@ -210,7 +202,7 @@ impl Stupf {
 
         for (i, session) in sessions.iter().enumerate() {
             let id_msg = format!("ID{{{:02}}} | ", i);
-            let mut new_msg = format!("{}{}-{}", id_msg, self.meta.year, session);
+            let mut new_msg = format!("{}{}", id_msg, session);
 
             if let Some(target_index) = highlight_index {
                 if i == target_index {
