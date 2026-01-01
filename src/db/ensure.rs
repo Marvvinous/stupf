@@ -1,9 +1,9 @@
 use std::{fs::File, path::PathBuf};
 
-use chrono::{Datelike, Days, Local, NaiveDate};
+use chrono::{Datelike, Days, Duration, Local, NaiveDate, TimeDelta};
 use rusqlite::Connection;
 
-use crate::db::commands;
+use crate::{db::commands, ui};
 
 pub fn db_exists(db_folder: &PathBuf) -> Result<commands::DB, i32> {
     let today = Local::now().date_naive();
@@ -24,13 +24,61 @@ pub fn db_exists(db_folder: &PathBuf) -> Result<commands::DB, i32> {
         let db = create_db(&this_year_db_path, this_year)?;
 
         if last_year_exists {
+            println!("Database for {} found. Calculating old data", last_year);
+            let last_year_db = open_db(&last_year_db_path, last_year)?;
+
+            // calculate overtime from last year
+            let meta = last_year_db.get_meta()?;
+            let worked = get_worked_hours(&last_year_db)?;
+            let due = get_total_due_hours(&last_year_db, &meta)?;
+            let hours = worked - due;
+
+            // set remaining vacation
+            let remaining_vacatoin = get_remaining_vacation(&last_year_db, &meta)?;
+            println!("Remaining vacation from last year: {}", remaining_vacatoin);
+            db.set_meta_vacation_last_year(remaining_vacatoin)?;
+            // set bonus hours
+            let (h, m, s) = ui::time_delta_to_hms(&hours);
+            println!("Overtime from last year: {:02}:{:02}:{:02}", h, m, s);
+            db.set_meta_bonus_hours(h, m, s)?;
+
             fill_days(&db, &NaiveDate::from_ymd_opt(this_year, 1, 1).unwrap())?
         } else {
+            println!(
+                "Database for {} not found. Crating data from {:?}",
+                last_year, today
+            );
             fill_days(&db, &today)?
         }
 
         db
     })
+}
+
+fn get_worked_hours(db: &commands::DB) -> Result<TimeDelta, i32> {
+    let hours = db.get_completed_sessions()?;
+    let total = hours
+        .iter()
+        .map(|s| s.end.expect("Session::end must exist.") - s.start)
+        .sum();
+
+    Ok(total)
+}
+
+fn get_total_due_hours(db: &commands::DB, meta: &commands::Meta) -> Result<TimeDelta, i32> {
+    let due_days = db.get_work_days()?;
+    let n_due_days = due_days.iter().count() as u32;
+
+    Ok(Duration::hours((meta.h_daily * n_due_days) as i64)
+        + Duration::minutes((meta.m_daily * n_due_days) as i64)
+        + Duration::seconds((meta.s_daily * n_due_days) as i64))
+}
+
+fn get_remaining_vacation(db: &commands::DB, meta: &commands::Meta) -> Result<i32, i32> {
+    let vacation_days = db.get_vacation_days()?;
+    let remaining_vacation =
+        meta.vacation_last_year + meta.new_vacation_day - vacation_days.len() as i32;
+    Ok(remaining_vacation)
 }
 
 fn fill_days(db: &commands::DB, start_date: &NaiveDate) -> Result<(), i32> {

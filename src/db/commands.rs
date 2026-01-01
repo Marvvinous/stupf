@@ -42,9 +42,9 @@ pub struct Meta {
     pub m_daily: u32,
     pub s_daily: u32,
     pub vacation_last_year: i32,
-    pub h_last_year: u32,
-    pub m_last_year: u32,
-    pub s_last_year: u32,
+    pub h_last_year: i32,
+    pub m_last_year: i32,
+    pub s_last_year: i32,
 }
 
 impl DB {
@@ -248,7 +248,7 @@ WHERE
         self.execute(&command)
     }
 
-    pub fn set_meta_daily_hours(&self, h: u32, m: u32, s: u32) -> Result<(), i32> {
+    pub fn set_meta_daily_hours(&self, h: i32, m: i32, s: i32) -> Result<(), i32> {
         let command = format!(
             "
 UPDATE meta_data
@@ -264,7 +264,7 @@ WHERE
         self.execute(&command)
     }
 
-    pub fn set_meta_bonus_hours(&self, h: u32, m: u32, s: u32) -> Result<(), i32> {
+    pub fn set_meta_bonus_hours(&self, h: i32, m: i32, s: i32) -> Result<(), i32> {
         let command = format!(
             "
 UPDATE meta_data
@@ -291,10 +291,10 @@ WHERE
                 h_daily: row.get::<usize, u32>(2).unwrap(),
                 m_daily: row.get::<usize, u32>(3).unwrap(),
                 s_daily: row.get::<usize, u32>(4).unwrap(),
-                vacation_last_year: row.get::<usize, i32>(4).unwrap(),
-                h_last_year: row.get::<usize, u32>(5).unwrap(),
-                m_last_year: row.get::<usize, u32>(6).unwrap(),
-                s_last_year: row.get::<usize, u32>(7).unwrap(),
+                vacation_last_year: row.get::<usize, i32>(5).unwrap(),
+                h_last_year: row.get::<usize, i32>(6).unwrap(),
+                m_last_year: row.get::<usize, i32>(7).unwrap(),
+                s_last_year: row.get::<usize, i32>(8).unwrap(),
             })
         });
 

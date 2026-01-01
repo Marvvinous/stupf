@@ -64,8 +64,8 @@ pub fn parse_time(time_str: &str) -> Result<NaiveTime, i32> {
     }
 }
 
-pub fn parse_hours(input: &str) -> Result<(u32, u32, u32), i32> {
-    let re_hours = Regex::new(r"([0-9]+):([0-9]{2}):([0-9]{2})").unwrap();
+pub fn parse_hours(input: &str) -> Result<(i32, i32, i32), i32> {
+    let re_hours = Regex::new(r"(-?[0-9]+):([0-9]{2}):([0-9]{2})").unwrap();
 
     if let Some(re_match) = re_hours.captures(input) {
         let (_, [h_str, m_str, s_str]) = re_match.extract();
@@ -83,17 +83,21 @@ pub fn parse_hours(input: &str) -> Result<(u32, u32, u32), i32> {
     }
 }
 
+pub fn time_delta_to_hms(time_delta: &TimeDelta) -> (i32, i32, i32) {
+    (
+        time_delta.num_hours() as i32,
+        (time_delta.num_minutes().abs() - time_delta.num_hours().abs() * 60) as i32,
+        (time_delta.num_seconds().abs() - time_delta.num_minutes().abs() * 60) as i32,
+    )
+}
+
 pub fn display_time_delta(time_delta: &TimeDelta) -> String {
     let sign = if time_delta.num_seconds() < 0 {
         "-"
     } else {
         " "
     };
-    format!(
-        "{}{:02}:{:02}:{:02}",
-        sign,
-        time_delta.num_hours().abs(),
-        time_delta.num_minutes().abs() - time_delta.num_hours().abs() * 60,
-        time_delta.num_seconds().abs() - time_delta.num_minutes().abs() * 60,
-    )
+
+    let (h, m, s) = time_delta_to_hms(time_delta);
+    format!("{}{:02}:{:02}:{:02}", sign, h, m, s,)
 }
