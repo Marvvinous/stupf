@@ -99,5 +99,5 @@ pub fn display_time_delta(time_delta: &TimeDelta) -> String {
     };
 
     let (h, m, s) = time_delta_to_hms(time_delta);
-    format!("{}{:02}:{:02}:{:02}", sign, h, m, s,)
+    format!("{}{:02}:{:02}:{:02}", sign, h.abs(), m.abs(), s.abs(),)
 }

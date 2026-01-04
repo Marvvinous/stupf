@@ -1,6 +1,6 @@
 use crate::ui;
 
-use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
+use chrono::{Datelike, NaiveDate, NaiveTime, TimeDelta, Timelike};
 use core::fmt;
 
 use rusqlite::{Connection, Statement};
@@ -47,6 +47,20 @@ pub struct Meta {
     pub s_last_year: i32,
 }
 
+impl Meta {
+    pub fn worked_last_year(&self) -> TimeDelta {
+        let is_negative = self.h_last_year < 0 || self.m_last_year < 0 || self.s_last_year < 0;
+        let sign = if is_negative { -1 } else { 1 };
+        TimeDelta::new(
+            sign * (self.h_last_year.abs() * 3600
+                + self.m_last_year.abs() * 60
+                + self.s_last_year.abs()) as i64,
+            0,
+        )
+        .unwrap_or(TimeDelta::new(0, 0).unwrap())
+    }
+}
+
 impl DB {
     fn execute(&self, command: &str) -> Result<(), i32> {
         let result = self.connection.execute(command, ());
@@ -62,7 +76,7 @@ impl DB {
         Ok(())
     }
 
-    fn prepare(&self, command: &str) -> Result<Statement, i32> {
+    fn prepare(&self, command: &str) -> Result<Statement<'_>, i32> {
         let statement = self.connection.prepare(command);
         if statement.is_err() {
             println!(

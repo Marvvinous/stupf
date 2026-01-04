@@ -3,7 +3,7 @@ mod db;
 mod download;
 mod ui;
 
-use chrono::Local;
+use chrono::{Datelike, Local};
 use clap::{Parser, Subcommand};
 use config::{create_cfg_and_data_path, read_config};
 use db::{ensure, stupf::Stupf};
@@ -232,7 +232,7 @@ fn main() -> Result<(), i32> {
                 download::list_states();
             } else if let Some(region) = set_for_region {
                 let state = download::parse_state(region)?;
-                let holidays = download::get_holidays(&state)?;
+                let holidays = download::get_holidays(&state, now.year())?;
                 for holiday in holidays {
                     stupf.set_holiday(&holiday)?;
                 }

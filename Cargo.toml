@@ -1,6 +1,6 @@
 [package]
 name = "stupf"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "A tiny CLI tool to track working time, vacation, and holidays."
 license = "MIT"

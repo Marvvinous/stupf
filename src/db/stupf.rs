@@ -226,10 +226,11 @@ impl Stupf {
     }
 
     pub fn get_status_message(&self) -> Result<String, i32> {
+        let worked_last_year = self.meta.worked_last_year();
         let worked = self.get_worked_hours_excluding_today()?;
         let due = self.get_due_hours()?;
         let worked_today = self.get_worked_hours_today()?;
-        let hours = worked - due;
+        let hours = worked_last_year + worked - due;
         Ok(format!(
             "Worked hours by yesterday: {}\nWorked hours today:        {}",
             ui::display_time_delta(&hours),

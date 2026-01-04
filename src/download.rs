@@ -34,11 +34,12 @@ fn sed_exists() -> Result<bool, i32> {
     }
 }
 
-fn try_curl_holidays(state: &str) -> Result<String, i32> {
+fn try_curl_holidays(state: &str, year: i32) -> Result<String, i32> {
     let command = format!(
-        r#"curl https://www.ferienwiki.de/feiertage/de/{} | grep '\.2025' | sed "s/ *<td>\\([0-9][0-9]\\.[0-9][0-9]\\.[0-9][0-9][0-9][0-9]\\) .*/\\1/g""#,
-        state
+        r#"curl https://www.ferienwiki.de/feiertage/de/{} | grep '{} ([MDFS]' | sed "s/ *<td>\\([0-9][0-9]\\.[0-9][0-9]\\.[0-9][0-9][0-9][0-9]\\) .*/\\1/g""#,
+        state, year
     );
+    println!("Curling from\n{}", command);
     let output = Command::new("sh").arg("-c").arg(&command).output();
 
     if let Ok(output) = output {
@@ -170,7 +171,7 @@ pub fn list_states() {
     }
 }
 
-pub fn get_holidays(state: &State) -> Result<Vec<NaiveDate>, i32> {
+pub fn get_holidays(state: &State, year: i32) -> Result<Vec<NaiveDate>, i32> {
     if !curl_exists()? {
         println!("curl is not installed on system.");
     }
@@ -181,7 +182,7 @@ pub fn get_holidays(state: &State) -> Result<Vec<NaiveDate>, i32> {
         println!("sed is not installed on system.");
     }
 
-    let res = try_curl_holidays(&state.internet_name)?;
+    let res = try_curl_holidays(&state.internet_name, year)?;
 
     println!("Sucessfully curled holidays for {}.", state.internet_name);
     let mut dates: Vec<NaiveDate> = vec![];
