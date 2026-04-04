@@ -98,6 +98,10 @@ enum Commands {
     },
 
     /// Removes selected working period
+    ///
+    /// Once executed, this command will ask for confirmation before removing a session.
+    /// Use `stupf show` to list the removable sessions with their respective IDs.
+    #[group(verbatim_doc_comment)]
     Rm {
         /// Id to remove (run 'stupf --show' to list ids) <ID>
         id: usize,
