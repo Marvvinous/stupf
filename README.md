@@ -32,7 +32,7 @@ Alternatively, you can install `stupf` from source by cloning this repo and runn
 ```shell
 cargo build
 ```
-You can find the executable under `target/stupf`.
+You can find the executable under `target/debug/stupf` or `target/release/stupf`.
 Copy the executable to a place where you store binaries, that is listed in your `PATH` variable (e.g. `/usr/bin`, `/usr/local/bin`, `~/.local/bin`).
 
 ## Basic usage
